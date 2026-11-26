@@ -1,26 +1,4 @@
-local WINDUI_URLS = {
-"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
-"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
-"https://cdn.jsdelivr.net/gh/Footagesus/WindUI@main/dist/main.lua",
-}
-​local WindUI
-for attempt = 1, 3 do
-for _, url in ipairs(WINDUI_URLS) do
-local ok, lib = pcall(function()
-return loadstring(game:HttpGet(url))()
-end)
-if ok and lib then
-WindUI = lib
-break
-end
-end
-if WindUI then break end
-task.wait(2)
-end
-​if not WindUI then
-warn("[Boost Hub] Could not load WindUI (the download server may be down). Try again in a minute.")
-return
-end
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
 ​local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -29,6 +7,10 @@ local VirtualUser      = game:GetService("VirtualUser")
 local HttpService      = game:GetService("HttpService")
 local Lighting         = game:GetService("Lighting")
 ​local lp = Players.LocalPlayer
+if not lp then
+Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+lp = Players.LocalPlayer
+end
 ​local function getChar() return lp.Character end
 local function getHum()
 local c = getChar()
@@ -39,23 +21,47 @@ local c = getChar()
 return c and c:FindFirstChild("HumanoidRootPart")
 end
 ​local function notify(title, content)
+pcall(function()
+if WindUI and WindUI.Notify then
 WindUI:Notify({ Title = title, Content = content, Duration = 3 })
+end
+end)
 end
 ​local conns = {}
 local function unbind(name)
 if conns[name] then
-conns[name]:Disconnect()
+pcall(function() conns[name]:Disconnect() end)
 conns[name] = nil
 end
 end
 local function bind(name, signal, fn)
 unbind(name)
+if signal and signal.Connect then
 conns[name] = signal:Connect(fn)
+end
+end
+​local function safeHttpGet(url)
+if type(game.HttpGet) == "function" then
+return game:HttpGet(url)
+end
+local req = request or http_request or (syn and syn.request)
+if type(req) == "function" then
+local res = req({ Url = url, Method = "GET" })
+if type(res) == "table" and type(res.Body) == "string" then
+return res.Body
+end
+end
+error("HttpGet is not available in this executor")
 end
 ​local function loadRemote(name, url)
 task.spawn(function()
 local ok, err = pcall(function()
-loadstring(game:HttpGet(url))()
+local src = safeHttpGet(url)
+local fn = loadstring(src)
+if type(fn) ~= "function" then
+error("Failed to compile script")
+end
+fn()
 end)
 if ok then
 notify("Loader", name .. " loaded")
@@ -72,7 +78,11 @@ Folder = "BoostHub",
 Size = UDim2.fromOffset(580, 460),
 Theme = "Dark",
 })
-​pcall(function() Window:SetToggleKey(Enum.KeyCode.RightShift) end)
+​pcall(function()
+if Window and Window.SetToggleKey then
+Window:SetToggleKey(Enum.KeyCode.RightShift)
+end
+end)
 ​local MainTab     = Window:Tab({ Title = "Main",     Icon = "house" })
 local PlayerTab   = Window:Tab({ Title = "Player",   Icon = "user" })
 local ESPTab      = Window:Tab({ Title = "ESP",      Icon = "eye" })
@@ -128,11 +138,11 @@ Title = "Rejoin Server",
 Desc = "Reconnects your client directly back into the exact same server instance, or starts a fresh session if you are alone.",
 Callback = function()
 if #Players:GetPlayers() <= 1 then
-lp:Kick("\nRejoining...")
+pcall(function() lp:Kick("\nRejoining...") end)
 task.wait()
-TeleportService:Teleport(game.PlaceId, lp)
+pcall(function() TeleportService:Teleport(game.PlaceId, lp) end)
 else
-TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
+pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp) end)
 end
 end,
 })
@@ -141,23 +151,23 @@ notify("Server Hop", "Searching for a small server...")
 task.spawn(function()
 local ok, result = pcall(function()
 local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)
-return HttpService:JSONDecode(game:HttpGet(url))
+return HttpService:JSONDecode(safeHttpGet(url))
 end)
-if not ok or type(result) ~= "table" or not result.data then
+if not ok or type(result) ~= "table" or type(result.data) ~= "table" then
 notify("Server Hop", "Could not fetch the server list")
 return
 end
 ​local best
 for _, s in ipairs(result.data) do
-if s.id ~= game.JobId and s.playing and s.maxPlayers and s.playing < s.maxPlayers then
+if type(s) == "table" and s.id ~= game.JobId and type(s.playing) == "number" and type(s.maxPlayers) == "number" and s.playing < s.maxPlayers then
 if not best or s.playing < best.playing then
 best = s
 end
 end
 end
-​if best then
+​if best and best.id then
 notify("Server Hop", ("Joining server with %d player(s)"):format(best.playing))
-TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, lp)
+pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, lp) end)
 else
 notify("Server Hop", "No other server found")
 end
@@ -168,7 +178,10 @@ Title = "Small Server Hop",
 Desc = "Scans available public servers for the current experience and teleports you into the one with the lowest player count.",
 Callback = smallServerHop,
 })
-​local DEFAULT_SPEED, DEFAULT_JUMP, DEFAULT_GRAVITY = 16, 50, workspace.Gravity
+​local DEFAULT_SPEED = 16
+local DEFAULT_JUMP = 50
+local DEFAULT_GRAVITY = 196.2
+pcall(function() DEFAULT_GRAVITY = workspace.Gravity end)
 ​local state = {
 speedOn = false, speed = 50,
 jumpOn = false,  jump = 100,
@@ -180,17 +193,19 @@ Title = "WalkSpeed",
 Desc = "Sets the target movement speed value applied to your character whenever Enable WalkSpeed is turned on.",
 Step = 1,
 Value = { Min = 16, Max = 300, Default = 50 },
-Callback = function(v) state.speed = v end,
+Callback = function(v)
+if type(v) == "number" then state.speed = v end
+end,
 })
 PlayerTab:Toggle({
 Title = "Enable WalkSpeed",
 Desc = "Continuously enforces your chosen WalkSpeed value every frame so game scripts cannot reset it back to default.",
 Value = false, Default = false,
 Callback = function(on)
-state.speedOn = on
-if not on then
+state.speedOn = not not on
+if not state.speedOn then
 local h = getHum()
-if h then h.WalkSpeed = DEFAULT_SPEED end
+if h then pcall(function() h.WalkSpeed = DEFAULT_SPEED end) end
 end
 end,
 })
@@ -199,27 +214,33 @@ Title = "JumpPower",
 Desc = "Sets the upward jump force applied to your humanoid whenever Enable JumpPower is active.",
 Step = 1,
 Value = { Min = 50, Max = 400, Default = 100 },
-Callback = function(v) state.jump = v end,
+Callback = function(v)
+if type(v) == "number" then state.jump = v end
+end,
 })
 PlayerTab:Toggle({
 Title = "Enable JumpPower",
 Desc = "Forces UseJumpPower on your humanoid and locks your custom jump height across respawns and game resets.",
 Value = false, Default = false,
 Callback = function(on)
-state.jumpOn = on
-if not on then
+state.jumpOn = not not on
+if not state.jumpOn then
 local h = getHum()
-if h then h.JumpPower = DEFAULT_JUMP end
+if h then pcall(function() h.JumpPower = DEFAULT_JUMP end) end
 end
 end,
 })
 ​RunService.Heartbeat:Connect(function()
 local h = getHum()
 if not h then return end
-if state.speedOn then h.WalkSpeed = state.speed end
+if state.speedOn then
+pcall(function() h.WalkSpeed = state.speed end)
+end
 if state.jumpOn then
+pcall(function()
 h.UseJumpPower = true
 h.JumpPower = state.jump
+end)
 end
 end)
 ​PlayerTab:Slider({
@@ -227,7 +248,11 @@ Title = "Gravity",
 Desc = "Adjusts the global workspace gravity strength, letting you float in low gravity or drop rapidly at higher settings.",
 Step = 1,
 Value = { Min = 0, Max = 400, Default = math.floor(DEFAULT_GRAVITY) },
-Callback = function(v) workspace.Gravity = v end,
+Callback = function(v)
+if type(v) == "number" then
+pcall(function() workspace.Gravity = v end)
+end
+end,
 })
 ​PlayerTab:Toggle({
 Title = "Infinite Jump",
@@ -237,7 +262,7 @@ Callback = function(on)
 if on then
 bind("infjump", UserInputService.JumpRequest, function()
 local h = getHum()
-if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+if h then pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end) end
 end)
 else
 unbind("infjump")
@@ -268,31 +293,31 @@ end,
 ​local flyBV, flyBG
 ​local function stopFly()
 unbind("fly")
-if flyBV then flyBV:Destroy() flyBV = nil end
-if flyBG then flyBG:Destroy() flyBG = nil end
+if flyBV then pcall(function() flyBV:Destroy() end) flyBV = nil end
+if flyBG then pcall(function() flyBG:Destroy() end) flyBG = nil end
 local h = getHum()
-if h then h.PlatformStand = false end
+if h then pcall(function() h.PlatformStand = false end) end
 end
 ​local function startFly()
 bind("fly", RunService.RenderStepped, function()
 local root, hum, cam = getRoot(), getHum(), workspace.CurrentCamera
 if not (root and hum and cam) then return end
 ​if not flyBV or flyBV.Parent ~= root then
-if flyBV then flyBV:Destroy() end
+if flyBV then pcall(function() flyBV:Destroy() end) end
 flyBV = Instance.new("BodyVelocity")
 flyBV.MaxForce = Vector3.new(1e9, 1e9, 1e9)
 flyBV.Velocity = Vector3.zero
 flyBV.Parent = root
 end
 if not flyBG or flyBG.Parent ~= root then
-if flyBG then flyBG:Destroy() end
+if flyBG then pcall(function() flyBG:Destroy() end) end
 flyBG = Instance.new("BodyGyro")
 flyBG.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
 flyBG.P = 1e4
 flyBG.D = 100
 flyBG.Parent = root
 end
-​hum.PlatformStand = true
+​pcall(function() hum.PlatformStand = true end)
 ​local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
 local flatLook = Vector3.new(look.X, 0, look.Z)
 local flatRight = Vector3.new(right.X, 0, right.Z)
@@ -311,15 +336,17 @@ Title = "Fly Speed",
 Desc = "Controls how fast your character moves through the air in any direction while Fly mode is enabled.",
 Step = 1,
 Value = { Min = 10, Max = 300, Default = 60 },
-Callback = function(v) state.flySpeed = v end,
+Callback = function(v)
+if type(v) == "number" then state.flySpeed = v end
+end,
 })
 PlayerTab:Toggle({
 Title = "Fly",
 Desc = "Enables smooth directional flight using WASD or mobile joystick, Space to ascend, and Left Ctrl to descend toward your camera.",
 Value = false, Default = false,
 Callback = function(on)
-state.flyOn = on
-if on then startFly() else stopFly() end
+state.flyOn = not not on
+if state.flyOn then startFly() else stopFly() end
 end,
 })
 ​PlayerTab:Section({ Title = "Protection" })
@@ -330,8 +357,10 @@ Value = false, Default = false,
 Callback = function(on)
 if on then
 bind("antiafk", lp.Idled, function()
+pcall(function()
 VirtualUser:CaptureController()
 VirtualUser:ClickButton2(Vector2.new())
+end)
 end)
 else
 unbind("antiafk")
@@ -378,7 +407,7 @@ if on then
 bind("god", RunService.Heartbeat, function()
 local h = getHum()
 if h and h.Health > 0 and h.Health < h.MaxHealth then
-h.Health = h.MaxHealth
+pcall(function() h.Health = h.MaxHealth end)
 end
 end)
 else
@@ -414,7 +443,9 @@ Title = "Spin Speed",
 Desc = "Adjusts the degrees per frame your character rotates around the vertical axis while Spin is active.",
 Step = 1,
 Value = { Min = 1, Max = 100, Default = 20 },
-Callback = function(v) spinSpeed = v end,
+Callback = function(v)
+if type(v) == "number" then spinSpeed = v end
+end,
 })
 PlayerTab:Toggle({
 Title = "Spin",
@@ -438,7 +469,7 @@ Title = "Sit",
 Desc = "Immediately forces your character's humanoid into a seated state wherever you are standing.",
 Callback = function()
 local h = getHum()
-if h then h.Sit = true end
+if h then pcall(function() h.Sit = true end) end
 end,
 })
 ​PlayerTab:Slider({
@@ -448,12 +479,15 @@ Step = 1,
 Value = { Min = 30, Max = 120, Default = 70 },
 Callback = function(v)
 local cam = workspace.CurrentCamera
-if cam then cam.FieldOfView = v end
+if cam and type(v) == "number" then
+pcall(function() cam.FieldOfView = v end)
+end
 end,
 })
 ​PlayerTab:Section({ Title = "Target Player" })
 ​local targetName = ""
 local function findPlayer(name)
+if type(name) ~= "string" then return nil end
 name = name:lower()
 if name == "" then return nil end
 for _, p in ipairs(Players:GetPlayers()) do
@@ -468,7 +502,7 @@ Title = "Player Name",
 Desc = "Enter the full or partial username or display name of the player you want to teleport to or spectate.",
 Value = "",
 Placeholder = "Username",
-Callback = function(text) targetName = text end,
+Callback = function(text) targetName = tostring(text or "") end,
 })
 ​PlayerTab:Button({
 Title = "Teleport to Player",
@@ -500,7 +534,8 @@ else
 notify("Spectate", "Player not found")
 end
 else
-cam.CameraSubject = getHum()
+local h = getHum()
+if h then cam.CameraSubject = h end
 end
 end,
 })
@@ -516,7 +551,8 @@ if processed then return end
 if input.UserInputType == Enum.UserInputType.MouseButton1
 and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 local root = getRoot()
-local hit = lp:GetMouse().Hit
+local mouse = lp:GetMouse()
+local hit = mouse and mouse.Hit
 if root and hit then
 root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
 end
@@ -532,7 +568,7 @@ Title = "Reset Character",
 Desc = "Forces your character to respawn immediately by setting your humanoid health to zero.",
 Callback = function()
 local h = getHum()
-if h then h.Health = 0 end
+if h then pcall(function() h.Health = 0 end) end
 end,
 })
 ​PlayerTab:Button({
@@ -541,20 +577,24 @@ Desc = "Restores your WalkSpeed, JumpPower, and global workspace Gravity back to
 Callback = function()
 local h = getHum()
 if h then
+pcall(function()
 h.WalkSpeed = DEFAULT_SPEED
 h.JumpPower = DEFAULT_JUMP
+end)
 end
-workspace.Gravity = DEFAULT_GRAVITY
+pcall(function() workspace.Gravity = DEFAULT_GRAVITY end)
 notify("Player", "Movement reset to defaults")
 end,
 })
 ​local espFolder = Instance.new("Folder")
 espFolder.Name = "BoostHubESP"
 local okParent = pcall(function()
-espFolder.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+local parentTarget = (type(gethui) == "function" and gethui()) or game:GetService("CoreGui")
+espFolder.Parent = parentTarget
 end)
-if not okParent then
-espFolder.Parent = lp:WaitForChild("PlayerGui")
+if not okParent or not espFolder.Parent then
+local pg = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+if pg then espFolder.Parent = pg end
 end
 ​local espState = {
 playerNames = false,
@@ -565,8 +605,8 @@ local self = { entries = {}, conn = nil, last = 0 }
 ​local function remove(model)
 local e = self.entries[model]
 if e then
-e.hl:Destroy()
-e.gui:Destroy()
+pcall(function() e.hl:Destroy() end)
+pcall(function() e.gui:Destroy() end)
 self.entries[model] = nil
 end
 end
@@ -601,10 +641,10 @@ label.Parent = gui
 ​self.entries[model] = { hl = hl, gui = gui, label = label, name = name, part = part }
 end
 ​function self.SetNamesVisible(visible)
-espState[nameKey] = visible
+espState[nameKey] = not not visible
 for _, e in pairs(self.entries) do
 if e.gui then
-e.gui.Enabled = visible
+e.gui.Enabled = espState[nameKey]
 end
 end
 end
@@ -625,8 +665,10 @@ end
 ​local root = getRoot()
 local showLabels = espState[nameKey]
 for model, e in pairs(self.entries) do
+if e.gui then
 e.gui.Enabled = showLabels
-if showLabels then
+end
+if showLabels and e.part and e.part.Parent and e.label then
 local hum = model:FindFirstChildOfClass("Humanoid")
 local dist = root and math.floor((e.part.Position - root.Position).Magnitude) or 0
 local hp = hum and string.format(" | %d HP", math.floor(hum.Health)) or ""
@@ -718,13 +760,16 @@ noFog = false,
 if visualState.fullbright or visualState.noFog then
 bind("visuallighting", RunService.RenderStepped, function()
 if visualState.fullbright then
+pcall(function()
 Lighting.Brightness = 2
 Lighting.ClockTime = 14
 Lighting.Ambient = Color3.new(1, 1, 1)
 Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
 Lighting.GlobalShadows = false
+end)
 end
 if visualState.noFog then
+pcall(function()
 Lighting.FogStart = 1e9
 Lighting.FogEnd = 1e9
 for _, obj in ipairs(Lighting:GetChildren()) do
@@ -732,6 +777,7 @@ if obj:IsA("Atmosphere") then
 obj.Density = 0
 end
 end
+end)
 end
 end)
 else
@@ -748,10 +794,13 @@ Value = false, Default = false,
 Callback = function(on)
 if on then
 pcall(function()
+if type(settings) == "function" and settings().Rendering then
 settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+end
 end)
-Lighting.GlobalShadows = false
+pcall(function() Lighting.GlobalShadows = false end)
 for _, obj in ipairs(workspace:GetDescendants()) do
+pcall(function()
 if obj:IsA("BasePart") then
 obj.Material = Enum.Material.SmoothPlastic
 obj.Reflectance = 0
@@ -760,13 +809,16 @@ obj.Enabled = false
 elseif obj:IsA("Decal") or obj:IsA("Texture") then
 obj.Transparency = 1
 end
+end)
 end
 notify("Visual", "Anti Lag optimizations applied")
 else
 pcall(function()
+if type(settings) == "function" and settings().Rendering then
 settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+end
 end)
-Lighting.GlobalShadows = origLight.GlobalShadows
+pcall(function() Lighting.GlobalShadows = origLight.GlobalShadows end)
 notify("Visual", "Rendering quality restored to automatic")
 end
 end,
@@ -776,11 +828,13 @@ Title = "No Fog",
 Desc = "Removes distance fog and clears atmospheric haze so you can see across the entire map with complete clarity.",
 Value = false, Default = false,
 Callback = function(on)
-visualState.noFog = on
+visualState.noFog = not not on
 updateLightingLoop()
-if not on then
+if not visualState.noFog then
+pcall(function()
 Lighting.FogStart = origLight.FogStart
 Lighting.FogEnd = origLight.FogEnd
+end)
 end
 end,
 })
@@ -789,7 +843,7 @@ Title = "Fullbright",
 Desc = "Maximizes world brightness, sets time to midday, and eliminates dark shadows so every area is brightly lit.",
 Value = false, Default = false,
 Callback = function(on)
-visualState.fullbright = on
+visualState.fullbright = not not on
 updateLightingLoop()
 end,
 })
@@ -797,7 +851,7 @@ end,
 local function clearShaders()
 for _, inst in ipairs(shaderObjects) do
 if inst and inst.Parent then
-inst:Destroy()
+pcall(function() inst:Destroy() end)
 end
 end
 table.clear(shaderObjects)
@@ -858,9 +912,9 @@ elseif not table.find(list, currentVal) then
 nextVal = list[1]
 end
 pcall(function()
-if dd.Refresh then
+if type(dd.Refresh) == "function" then
 dd:Refresh(list, nextVal)
-elseif dd.SetValues then
+elseif type(dd.SetValues) == "function" then
 dd:SetValues(list)
 end
 end)
@@ -923,9 +977,9 @@ sourceModel.Archivable = prevArch
 clone.Name = newName or (sourceModel.Name .. "_Bot")
 ​for _, obj in ipairs(clone:GetDescendants()) do
 if obj:IsA("Script") or obj:IsA("LocalScript") then
-obj:Destroy()
+pcall(function() obj:Destroy() end)
 elseif obj:IsA("BasePart") then
-obj.Anchored = false
+pcall(function() obj.Anchored = false end)
 end
 end
 ​return clone
@@ -965,7 +1019,7 @@ end
 ​local function clearMorph()
 unbind("morphfollow")
 if morphedModel then
-morphedModel:Destroy()
+pcall(function() morphedModel:Destroy() end)
 morphedModel = nil
 end
 setLocalCharacterHidden(false)
@@ -983,7 +1037,7 @@ Desc = "Lists all active non-player humanoids currently in the workspace and aut
 Values = { "None" },
 Value = "None",
 Callback = function(val)
-selectedNPCName = val
+selectedNPCName = tostring(val or "")
 end,
 })
 ​local controllingNPC = false
@@ -1023,19 +1077,19 @@ return
 end
 ​local myHum = getHum()
 local moveDir = myHum and myHum.MoveDirection or Vector3.zero
-npcHum.WalkSpeed = math.max(botSpeed, 16)
+pcall(function() npcHum.WalkSpeed = math.max(botSpeed, 16) end)
 ​if moveDir.Magnitude > 0.05 then
 local targetPos = npcRoot.Position + (moveDir.Unit * 6)
-npcHum:MoveTo(targetPos)
+pcall(function() npcHum:MoveTo(targetPos) end)
 local lookDir = Vector3.new(moveDir.X, 0, moveDir.Z)
 if lookDir.Magnitude > 0.01 then
 npcRoot.CFrame = CFrame.lookAt(npcRoot.Position, npcRoot.Position + lookDir)
 end
 else
-npcHum:MoveTo(npcRoot.Position)
+pcall(function() npcHum:MoveTo(npcRoot.Position) end)
 end
 ​if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-npcHum.Jump = true
+pcall(function() npcHum.Jump = true end)
 end
 end)
 ​notify("Control NPC", "Controlling " .. npcModel.Name)
@@ -1046,10 +1100,10 @@ Title = "View NPC",
 Desc = "Attaches your camera directly to the selected NPC so you can observe where it goes without moving your own character.",
 Value = false, Default = false,
 Callback = function(on)
-viewingNPC = on
+viewingNPC = not not on
 local cam = workspace.CurrentCamera
 if not cam then return end
-​if on then
+​if viewingNPC then
 local npcModel = npcLookup[selectedNPCName]
 local npcHum = npcModel and npcModel:FindFirstChildOfClass("Humanoid")
 if npcHum then
@@ -1061,7 +1115,8 @@ notify("View NPC", "Selected NPC not found")
 end
 else
 if not controllingNPC then
-cam.CameraSubject = getHum()
+local h = getHum()
+if h then cam.CameraSubject = h end
 end
 end
 end,
@@ -1074,7 +1129,7 @@ Desc = "Displays every active player and NPC available to clone or morph into, r
 Values = { "None" },
 Value = "None",
 Callback = function(val)
-selectedTargetLabel = val
+selectedTargetLabel = tostring(val or "")
 end,
 })
 ​BotsTab:Button({
@@ -1097,16 +1152,18 @@ end
 local cloneHum = clone:FindFirstChildOfClass("Humanoid")
 local cloneRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
 ​if cloneHum then
-cloneHum.WalkSpeed = botSpeed
+pcall(function() cloneHum.WalkSpeed = botSpeed end)
 end
 ​local spawnCF = (myRoot and (myRoot.CFrame * CFrame.new(math.random(-6, 6), 0, -5)))
 or (srcRoot and (srcRoot.CFrame * CFrame.new(4, 0, 0)))
 or CFrame.new(0, 5, 0)
-​if cloneRoot then
+​pcall(function()
+if cloneRoot then
 cloneRoot.CFrame = spawnCF
 else
 clone:PivotTo(spawnCF)
 end
+end)
 ​table.insert(spawnedBots, {
 model = clone,
 hum = cloneHum,
@@ -1124,7 +1181,7 @@ Desc = "Selects the AI behavior routine (Follow Me, Orbit Others, or Just Travel
 Values = { "Follow Me", "Orbit Others", "Just Travel" },
 Value = "Follow Me",
 Callback = function(val)
-selectedTask = val
+selectedTask = tostring(val or "Follow Me")
 end,
 })
 ​BotsTab:Button({
@@ -1137,7 +1194,7 @@ local bot = spawnedBots[i]
 if bot.model and bot.model.Parent then
 bot.task = selectedTask
 if bot.hum then
-bot.hum.WalkSpeed = botSpeed
+pcall(function() bot.hum.WalkSpeed = botSpeed end)
 end
 if selectedTask == "Just Travel" and bot.root then
 bot.travelTarget = bot.root.Position + Vector3.new(math.random(-45, 45), 0, math.random(-45, 45))
@@ -1195,10 +1252,12 @@ end
 if mHum then
 local h = getHum()
 if h then
+pcall(function()
 mHum.WalkSpeed = h.WalkSpeed
 if h:GetState() == Enum.HumanoidStateType.Jumping then
 mHum.Jump = true
 end
+end)
 end
 end
 end)
@@ -1211,10 +1270,12 @@ Desc = "Adjusts the walking and running speed of all client-side spawned bots wh
 Step = 1,
 Value = { Min = 8, Max = 200, Default = 24 },
 Callback = function(v)
+if type(v) == "number" then
 botSpeed = v
 for _, bot in ipairs(spawnedBots) do
 if bot.hum and bot.hum.Parent then
-bot.hum.WalkSpeed = botSpeed
+pcall(function() bot.hum.WalkSpeed = botSpeed end)
+end
 end
 end
 end,
@@ -1226,10 +1287,10 @@ local bot = spawnedBots[i]
 if not (bot.model and bot.model.Parent and bot.hum and bot.root and bot.hum.Health > 0) then
 table.remove(spawnedBots, i)
 else
-bot.hum.WalkSpeed = botSpeed
+pcall(function() bot.hum.WalkSpeed = botSpeed end)
 ​if bot.task == "Follow Me" and myRoot then
 local offset = Vector3.new(math.cos(bot.angle) * 5, 0, math.sin(bot.angle) * 5)
-bot.hum:MoveTo(myRoot.Position + offset)
+pcall(function() bot.hum:MoveTo(myRoot.Position + offset) end)
 elseif bot.task == "Orbit Others" then
 local orbitCenter
 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1247,14 +1308,14 @@ end
 if orbitCenter then
 bot.angle += dt * 1.5
 local goal = orbitCenter + Vector3.new(math.cos(bot.angle) * 8, 0, math.sin(bot.angle) * 8)
-bot.hum:MoveTo(goal)
+pcall(function() bot.hum:MoveTo(goal) end)
 end
 elseif bot.task == "Just Travel" then
 local dist = (bot.root.Position - bot.travelTarget).Magnitude
 if dist < 6 then
 bot.travelTarget = bot.root.Position + Vector3.new(math.random(-45, 45), 0, math.random(-45, 45))
 end
-bot.hum:MoveTo(bot.travelTarget)
+pcall(function() bot.hum:MoveTo(bot.travelTarget) end)
 end
 end
 end
@@ -1276,7 +1337,7 @@ Callback = function()
 local link = "https://discord.gg/fdNcwysDg"
 local code = "fdNcwysDg"
 ​local req = request or http_request or (syn and syn.request)
-if req then
+if type(req) == "function" then
 pcall(function()
 req({
 Url = "http://127.0.0.1:6463/rpc?v=1",
@@ -1293,9 +1354,15 @@ nonce = HttpService:GenerateGUID(false),
 })
 end)
 end
-​if setclipboard then pcall(setclipboard, link) end
+​if type(setclipboard) == "function" then
+pcall(setclipboard, link)
+end
 notify("Discord", "Invite sent to Discord (link also copied): " .. link)
 end,
 })
-​Window:SelectTab(1)
+​pcall(function()
+if Window and Window.SelectTab then
+Window:SelectTab(1)
+end
+end)
 notify("Boost Hub", "Loaded. Press RightShift to toggle the window.")
