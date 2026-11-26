@@ -946,7 +946,9 @@ npcESPGroup.SyncLabels()
 end,
 })
 ​makeSection(VisualTab, "Environment & Performance")
-​local lightingBackup = {
+​local lightingBackup = {}
+pcall(function()
+lightingBackup = {
 Brightness = Lighting.Brightness,
 ClockTime = Lighting.ClockTime,
 FogEnd = Lighting.FogEnd,
@@ -955,39 +957,53 @@ Ambient = Lighting.Ambient,
 OutdoorAmbient = Lighting.OutdoorAmbient,
 GlobalShadows = Lighting.GlobalShadows,
 }
+end)
 ​local visualFlags = {
 fullbright = false,
 noFog = false,
 }
-​local function refreshVisualLighting()
-if visualFlags.fullbright or visualFlags.noFog then
-attachConn("visual_lighting_loop", RunService.RenderStepped, function()
+​local function setLightingProp(propName, val)
+if val ~= nil then
 pcall(function()
+Lighting[propName] = val
+end)
+end
+end
+​local function applyLightingFrame()
 if visualFlags.fullbright then
-Lighting.Brightness = 2
-Lighting.ClockTime = 14
-Lighting.Ambient = Color3.new(1, 1, 1)
-Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
-Lighting.GlobalShadows = false
+setLightingProp("Brightness", 2)
+setLightingProp("ClockTime", 14)
+setLightingProp("Ambient", Color3.new(1, 1, 1))
+setLightingProp("OutdoorAmbient", Color3.new(1, 1, 1))
+setLightingProp("GlobalShadows", false)
 end
 if visualFlags.noFog then
-Lighting.FogStart = 1e9
-Lighting.FogEnd = 1e9
-for _, child in ipairs(Lighting:GetChildren()) do
-if child:IsA("Atmosphere") then
-child.Density = 0
-end
-end
-end
+setLightingProp("FogStart", 1e9)
+setLightingProp("FogEnd", 1e9)
+local okChildren, children = pcall(function()
+return Lighting:GetChildren()
 end)
-end)
+if okChildren and type(children) == "table" then
+for _, child in ipairs(children) do
+if child and child:IsA("Atmosphere") then
+pcall(function() child.Density = 0 end)
+end
+end
+end
+end
+end
+​local function restoreLightingBackup()
+for k, v in pairs(lightingBackup) do
+setLightingProp(k, v)
+end
+end
+​local function refreshVisualLighting()
+if visualFlags.fullbright or visualFlags.noFog then
+applyLightingFrame()
+attachConn("visual_lighting_loop", RunService.RenderStepped, applyLightingFrame)
 else
 dropConn("visual_lighting_loop")
-pcall(function()
-for k, v in pairs(lightingBackup) do
-Lighting[k] = v
-end
-end)
+restoreLightingBackup()
 end
 end
 ​makeToggle(VisualTab, {
@@ -997,13 +1013,22 @@ Value = false,
 Default = false,
 Callback = function(on)
 if on then
-pcall(function()
 if type(settings) == "function" then
-settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+pcall(function()
+local s = settings()
+local r = s and s.Rendering
+if r then
+r.QualityLevel = Enum.QualityLevel.Level01
 end
-Lighting.GlobalShadows = false
 end)
-for _, desc in ipairs(workspace:GetDescendants()) do
+end
+setLightingProp("GlobalShadows", false)
+​local okDesc, descendants = pcall(function()
+return workspace:GetDescendants()
+end)
+if okDesc and type(descendants) == "table" then
+for _, desc in ipairs(descendants) do
+if desc and desc.Parent then
 pcall(function()
 if desc:IsA("BasePart") then
 desc.Material = Enum.Material.SmoothPlastic
@@ -1015,14 +1040,20 @@ desc.Transparency = 1
 end
 end)
 end
+end
+end
 pushNotice("Visual", "Anti Lag optimizations applied")
 else
-pcall(function()
 if type(settings) == "function" then
-settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+pcall(function()
+local s = settings()
+local r = s and s.Rendering
+if r then
+r.QualityLevel = Enum.QualityLevel.Automatic
 end
-Lighting.GlobalShadows = lightingBackup.GlobalShadows
 end)
+end
+setLightingProp("GlobalShadows", lightingBackup.GlobalShadows)
 pushNotice("Visual", "Rendering quality restored to automatic")
 end
 end,
@@ -1036,10 +1067,8 @@ Callback = function(on)
 visualFlags.noFog = on == true
 refreshVisualLighting()
 if not visualFlags.noFog then
-pcall(function()
-Lighting.FogStart = lightingBackup.FogStart
-Lighting.FogEnd = lightingBackup.FogEnd
-end)
+setLightingProp("FogStart", lightingBackup.FogStart)
+setLightingProp("FogEnd", lightingBackup.FogEnd)
 end
 end,
 })
@@ -1055,12 +1084,13 @@ end,
 })
 ​local shaderList = {}
 ​local function destroyShaders()
-for _, item in ipairs(shaderList) do
+for i = #shaderList, 1, -1 do
+local item = shaderList[i]
 if item and item.Parent then
 pcall(function() item:Destroy() end)
 end
+shaderList[i] = nil
 end
-table.clear(shaderList)
 end
 ​makeToggle(VisualTab, {
 Title = "Shaders",
@@ -1070,29 +1100,36 @@ Default = false,
 Callback = function(on)
 destroyShaders()
 if on then
-pcall(function()
-local cc = Instance.new("ColorCorrectionEffect")
+local okSh, created = pcall(function()
+local list = {}
+​local cc = Instance.new("ColorCorrectionEffect")
 cc.Name = "BoostHubShaderCC"
 cc.Brightness = 0.04
 cc.Contrast = 0.18
 cc.Saturation = 0.25
 cc.TintColor = Color3.fromRGB(255, 248, 240)
 cc.Parent = Lighting
+table.insert(list, cc)
 ​local bloom = Instance.new("BloomEffect")
 bloom.Name = "BoostHubShaderBloom"
 bloom.Intensity = 0.45
 bloom.Size = 24
 bloom.Threshold = 1.1
 bloom.Parent = Lighting
+table.insert(list, bloom)
 ​local rays = Instance.new("SunRaysEffect")
 rays.Name = "BoostHubShaderSunRays"
 rays.Intensity = 0.15
 rays.Spread = 0.6
 rays.Parent = Lighting
-​table.insert(shaderList, cc)
-table.insert(shaderList, bloom)
-table.insert(shaderList, rays)
+table.insert(list, rays)
+​return list
 end)
+if okSh and type(created) == "table" then
+for _, obj in ipairs(created) do
+table.insert(shaderList, obj)
+end
+end
 pushNotice("Visual", "Shaders enabled")
 else
 pushNotice("Visual", "Shaders disabled")
@@ -1582,4 +1619,4 @@ end,
 ​if type(HubWindow.SelectTab) == "function" then
 pcall(function() HubWindow:SelectTab(1) end)
 end
-​pushNotice("Boost Hub", "Loaded. Press RightShift to toggle the window.")
+​pushNotice("Welcome! ", "Loaded. Press RightShift to toggle the window.")
