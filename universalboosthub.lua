@@ -118,6 +118,7 @@ MainTab:Section({ Title = "Scripts" })
 
 MainTab:Button({
 	Title = "Infinite Yield",
+	Desc = "Fetches and executes the Infinite Yield command script in a background thread so you can run admin utilities, movement tools, and player commands without blocking the UI.",
 	Callback = function()
 		loadScriptUrl("Infinite Yield", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
 	end
@@ -125,6 +126,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "Dex Explorer",
+	Desc = "Downloads and launches Dex Explorer so you can browse workspace instances, inspect properties, examine scripts, and explore game hierarchy live.",
 	Callback = function()
 		loadScriptUrl("Dex Explorer", "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
 	end
@@ -132,6 +134,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "SimpleSpy",
+	Desc = "Loads SimpleSpy to monitor outgoing RemoteEvent and RemoteFunction calls in real time and copy generated call snippets for debugging or testing.",
 	Callback = function()
 		loadScriptUrl("SimpleSpy", "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua")
 	end
@@ -139,6 +142,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "CMD-X",
+	Desc = "Fetches and runs the CMD-X admin command script asynchronously, giving you access to an additional command bar, utility actions, and game controls.",
 	Callback = function()
 		loadScriptUrl("CMD-X", "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source")
 	end
@@ -146,6 +150,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "Fates Admin",
+	Desc = "Loads Fates Admin in a separate thread so you can use its command interface, quality-of-life shortcuts, and built-in tools alongside the hub.",
 	Callback = function()
 		loadScriptUrl("Fates Admin", "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua")
 	end
@@ -153,6 +158,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "Nameless Admin",
+	Desc = "Fetches and executes Nameless Admin from its repository to provide extra commands, client utilities, and interactive features in your current session.",
 	Callback = function()
 		loadScriptUrl("Nameless Admin", "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source")
 	end
@@ -162,6 +168,7 @@ MainTab:Section({ Title = "Server" })
 
 MainTab:Button({
 	Title = "Rejoin",
+	Desc = "Reconnects you back into the current server instance when multiple players are present, or triggers a clean rejoin flow back into the place if you are alone.",
 	Callback = function()
 		if #Players:GetPlayers() <= 1 then
 			pcall(function() LocalPlayer:Kick("\nRejoining...") end)
@@ -175,6 +182,7 @@ MainTab:Button({
 
 MainTab:Button({
 	Title = "Small Server Hop",
+	Desc = "Queries the Roblox public servers API in ascending order, skips the current server and full instances, and teleports you into the lowest-population open server found.",
 	Callback = function()
 		notify("Server Hop", "Finding smallest server...")
 		task.spawn(function()
@@ -222,13 +230,17 @@ PlayerTab:Section({ Title = "Movement" })
 
 PlayerTab:Slider({
 	Title = "WalkSpeed",
+	Desc = "Sets the target movement speed value between 16 and 300 studs per second that gets applied while Enable WalkSpeed is turned on.",
 	Step = 1,
 	Value = { Min = 16, Max = 300, Default = 50 },
-	Callback = function(v) end
+	Callback = function(v)
+		walkSpeedVal = tonumber(v) or walkSpeedVal
+	end
 })
 
 PlayerTab:Toggle({
 	Title = "Enable WalkSpeed",
+	Desc = "Continuously enforces your chosen WalkSpeed value on your Humanoid every Heartbeat, and restores normal walking speed (16) when toggled off.",
 	Value = false,
 	Callback = function(v)
 		walkSpeedOn = v
@@ -241,13 +253,17 @@ PlayerTab:Toggle({
 
 PlayerTab:Slider({
 	Title = "JumpPower",
+	Desc = "Sets the target jump power value between 50 and 400 used by your character when Enable JumpPower is active.",
 	Step = 1,
 	Value = { Min = 50, Max = 400, Default = 100 },
-	Callback = function(v) end
+	Callback = function(v)
+		jumpPowerVal = tonumber(v) or jumpPowerVal
+	end
 })
 
 PlayerTab:Toggle({
 	Title = "Enable JumpPower",
+	Desc = "Enables UseJumpPower and continuously applies your selected JumpPower value each Heartbeat, resetting back to 50 when disabled.",
 	Value = false,
 	Callback = function(v)
 		jumpPowerOn = v
@@ -274,13 +290,20 @@ end)
 
 PlayerTab:Slider({
 	Title = "Gravity",
+	Desc = "Adjusts workspace gravity anywhere from 0 (zero-gravity floating) up to 400 to change how fast your character falls and arcs through the air.",
 	Step = 1,
 	Value = { Min = 0, Max = 400, Default = math.floor(defaultGravity) },
-	Callback = function(v) end
+	Callback = function(v)
+		local n = tonumber(v)
+		if n then
+			pcall(function() workspace.Gravity = n end)
+		end
+	end
 })
 
 PlayerTab:Toggle({
 	Title = "Infinite Jump",
+	Desc = "Listens for jump requests and forces your Humanoid into the Jumping state on demand so you can jump again mid-air without touching ground.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -298,6 +321,7 @@ PlayerTab:Toggle({
 
 PlayerTab:Toggle({
 	Title = "Noclip",
+	Desc = "Runs during Stepped to turn off CanCollide on all BaseParts in your character, letting you pass through walls, obstacles, and tight geometry.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -375,13 +399,17 @@ end
 
 PlayerTab:Slider({
 	Title = "Fly Speed",
+	Desc = "Controls flight velocity between 10 and 300 studs per second when Fly is toggled on, supporting movement direction, Space up, and LeftControl down.",
 	Step = 1,
 	Value = { Min = 10, Max = 300, Default = 60 },
-	Callback = function(v) end
+	Callback = function(v)
+		flyVal = tonumber(v) or flyVal
+	end
 })
 
 PlayerTab:Toggle({
 	Title = "Fly",
+	Desc = "Attaches BodyVelocity and BodyGyro to your root part, sets PlatformStand, and steers you along your camera and movement input until turned off.",
 	Value = false,
 	Callback = function(v)
 		flyOn = v
@@ -393,6 +421,7 @@ PlayerTab:Section({ Title = "Protection" })
 
 PlayerTab:Toggle({
 	Title = "Anti AFK",
+	Desc = "Hooks LocalPlayer.Idled and simulates a right-click input with VirtualUser whenever Roblox fires the idle prompt so you stay connected longer.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -410,6 +439,7 @@ PlayerTab:Toggle({
 
 PlayerTab:Toggle({
 	Title = "Anti Fling",
+	Desc = "Disables collisions on other players' character parts each Stepped frame and zeroes extreme linear or angular velocity spikes on your root part while not flying.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -443,6 +473,7 @@ PlayerTab:Section({ Title = "Character" })
 
 PlayerTab:Toggle({
 	Title = "God Mode",
+	Desc = "Monitors your Humanoid every Heartbeat and keeps Health topped up to MaxHealth whenever you are alive and take damage.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -461,6 +492,7 @@ PlayerTab:Toggle({
 local safeCF
 PlayerTab:Toggle({
 	Title = "Anti Void",
+	Desc = "Saves your last grounded CFrame while standing on a floor and teleports you back up safely if you fall near FallenPartsDestroyHeight.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -485,13 +517,17 @@ PlayerTab:Toggle({
 
 PlayerTab:Slider({
 	Title = "Spin Speed",
+	Desc = "Sets the rotation angle step in degrees (1 to 100) applied per Heartbeat to your character root while Spin is toggled on.",
 	Step = 1,
 	Value = { Min = 1, Max = 100, Default = 20 },
-	Callback = function(v) end
+	Callback = function(v)
+		spinVal = tonumber(v) or spinVal
+	end
 })
 
 PlayerTab:Toggle({
 	Title = "Spin",
+	Desc = "Continuously rotates your character around the vertical axis each Heartbeat using the configured Spin Speed.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -511,6 +547,7 @@ PlayerTab:Toggle({
 
 PlayerTab:Button({
 	Title = "Sit",
+	Desc = "Sets Humanoid.Sit to true on your current character so you sit down immediately wherever you are standing.",
 	Callback = function()
 		local hum = getHum()
 		if hum then pcall(function() hum.Sit = true end) end
@@ -519,9 +556,15 @@ PlayerTab:Button({
 
 PlayerTab:Slider({
 	Title = "Field of View",
+	Desc = "Adjusts the current camera's FieldOfView between 30 and 120 degrees to narrow in on distant targets or widen your peripheral view.",
 	Step = 1,
 	Value = { Min = 30, Max = 120, Default = 70 },
-	Callback = function(v) end
+	Callback = function(v)
+		local n = tonumber(v)
+		if n and workspace.CurrentCamera then
+			pcall(function() workspace.CurrentCamera.FieldOfView = n end)
+		end
+	end
 })
 
 PlayerTab:Section({ Title = "Target" })
@@ -541,6 +584,7 @@ end
 
 PlayerTab:Input({
 	Title = "Player Name",
+	Desc = "Enter the start of another player's username or display name to match them for Teleport to Player and Spectate Player.",
 	Value = "",
 	Placeholder = "Username",
 	Callback = function(v)
@@ -550,6 +594,7 @@ PlayerTab:Input({
 
 PlayerTab:Button({
 	Title = "Teleport to Player",
+	Desc = "Finds the matching target player in the server and places your character slightly behind their root part if both characters exist.",
 	Callback = function()
 		local plr = findPlayer(targetNameInput)
 		local tRoot = plr and plr.Character and (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart)
@@ -564,6 +609,7 @@ PlayerTab:Button({
 
 PlayerTab:Toggle({
 	Title = "Spectate Player",
+	Desc = "Switches your camera subject to the matched player's Humanoid while active, and returns camera control back to your own Humanoid when disabled.",
 	Value = false,
 	Callback = function(v)
 		local cam = workspace.CurrentCamera
@@ -587,6 +633,7 @@ PlayerTab:Section({ Title = "Misc" })
 
 PlayerTab:Toggle({
 	Title = "Click Teleport",
+	Desc = "When enabled, holding LeftControl and left-clicking in the world teleports your character 3 studs above the mouse hit position.",
 	Value = false,
 	Callback = function(v)
 		if v then
@@ -608,6 +655,7 @@ PlayerTab:Toggle({
 
 PlayerTab:Button({
 	Title = "Reset Character",
+	Desc = "Sets your Humanoid's Health to 0 so your character resets and respawns cleanly.",
 	Callback = function()
 		local hum = getHum()
 		if hum then pcall(function() hum.Health = 0 end) end
@@ -616,6 +664,7 @@ PlayerTab:Button({
 
 PlayerTab:Button({
 	Title = "Reset Movement",
+	Desc = "Resets your character's WalkSpeed back to 16, JumpPower back to 50, and workspace Gravity back to its default value.",
 	Callback = function()
 		local hum = getHum()
 		if hum then
@@ -768,6 +817,7 @@ ESPTab:Section({ Title = "Players" })
 ESPTab:Toggle({
 	Title = "Player ESP",
 	Value = false,
+	Desc = "Displays AlwaysOnTop highlights on other players' characters and tracks players joining, leaving, or respawning; floating tags stay hidden unless ESP Players Name is enabled.",
 	Callback = function(v)
 		if v then playerESP.start() else playerESP.stop() end
 	end
@@ -776,6 +826,7 @@ ESPTab:Toggle({
 ESPTab:Toggle({
 	Title = "ESP Players Name",
 	Value = false,
+	Desc = "Toggles visibility of floating BillboardGui labels above highlighted players showing their display name, distance in studs, and current health (off by default).",
 	Callback = function(v)
 		showPlayerNames = v
 		playerESP.refreshNames()
@@ -787,6 +838,7 @@ ESPTab:Section({ Title = "NPCs" })
 ESPTab:Toggle({
 	Title = "NPC ESP",
 	Value = false,
+	Desc = "Scans workspace models with living Humanoids that are not players or your own character and highlights them through walls; labels stay off unless ESP NPC Names is enabled.",
 	Callback = function(v)
 		if v then npcESP.start() else npcESP.stop() end
 	end
@@ -795,6 +847,7 @@ ESPTab:Toggle({
 ESPTab:Toggle({
 	Title = "ESP NPC Names",
 	Value = false,
+	Desc = "Toggles floating BillboardGui labels above detected NPCs displaying their model name, distance, and health when enabled (hidden by default).",
 	Callback = function(v)
 		showNPCNames = v
 		npcESP.refreshNames()
@@ -858,6 +911,7 @@ VisualTab:Section({ Title = "Graphics" })
 VisualTab:Toggle({
 	Title = "Anti Lag",
 	Value = false,
+	Desc = "Lowers rendering quality when supported, turns off global shadows, converts workspace BaseParts to SmoothPlastic with zero reflectance, disables effects, and hides decals/textures.",
 	Callback = function(v)
 		if v then
 			pcall(function()
@@ -892,6 +946,7 @@ VisualTab:Toggle({
 VisualTab:Toggle({
 	Title = "No Fog",
 	Value = false,
+	Desc = "Pushes Lighting FogStart and FogEnd far out and sets Atmosphere density to 0 each RenderStepped frame so distant visibility isn't blocked by fog.",
 	Callback = function(v)
 		noFogOn = v
 		syncVisualLoop()
@@ -901,6 +956,7 @@ VisualTab:Toggle({
 VisualTab:Toggle({
 	Title = "Fullbright",
 	Value = false,
+	Desc = "Keeps Lighting brightness at 2, ClockTime at 14, ambient and outdoor ambient white, and global shadows off while active, restoring saved lighting values when turned off.",
 	Callback = function(v)
 		fullbrightOn = v
 		syncVisualLoop()
@@ -910,6 +966,7 @@ VisualTab:Toggle({
 VisualTab:Toggle({
 	Title = "Shaders",
 	Value = false,
+	Desc = "Adds warm ColorCorrectionEffect, BloomEffect, and SunRaysEffect lighting post-effects when enabled, and cleans up all created shader instances when toggled off.",
 	Callback = function(v)
 		for _, eff in ipairs(shaderEffects) do
 			pcall(function() eff:Destroy() end)
@@ -1076,6 +1133,7 @@ BotsTab:Section({ Title = "Control & View" })
 
 local npcDD = BotsTab:Dropdown({
 	Title = "Select NPC",
+	Desc = "Chooses from detected live NPC models in the workspace (refreshed automatically every 10 seconds) for Control NPC and View NPC.",
 	Values = { "None" },
 	Value = "None",
 	Multi = false,
@@ -1102,6 +1160,7 @@ end
 BotsTab:Toggle({
 	Title = "Control NPC",
 	Value = false,
+	Desc = "Points your camera at the selected NPC and steers its Humanoid using your own MoveDirection and Spacebar jump input until toggled off or the NPC leaves/dies.",
 	Callback = function(v)
 		if not v then
 			stopControlNPC()
@@ -1145,6 +1204,7 @@ BotsTab:Toggle({
 BotsTab:Toggle({
 	Title = "View NPC",
 	Value = false,
+	Desc = "Attaches your camera subject to the selected NPC's Humanoid to watch it freely, and restores your character camera when turned off.",
 	Callback = function(v)
 		viewingNPC = v
 		if not workspace.CurrentCamera then return end
@@ -1168,6 +1228,7 @@ BotsTab:Section({ Title = "Spawn & Become" })
 
 local targetDD = BotsTab:Dropdown({
 	Title = "Select Player or NPC",
+	Desc = "Picks a player or live NPC character from the auto-refreshed list to use as the source rig for Spawn As NPC or Become NPC.",
 	Values = { "None" },
 	Value = "None",
 	Multi = false,
@@ -1179,6 +1240,7 @@ local targetDD = BotsTab:Dropdown({
 
 BotsTab:Button({
 	Title = "Spawn As NPC",
+	Desc = "Clones the selected player or NPC character without scripts into BoostHubBots near your position using the current Bot Speed so you can assign it tasks.",
 	Callback = function()
 		local src = targetMap[selectedTarget]
 		if not src then
@@ -1213,6 +1275,7 @@ BotsTab:Button({
 
 BotsTab:Dropdown({
 	Title = "Bot Tasks",
+	Desc = "Selects the behavior mode—Follow Me around you, Orbit Others in a circle, or Just Travel to roaming points—for spawned bots when Run Bot Task is pressed.",
 	Values = { "Follow Me", "Orbit Others", "Just Travel" },
 	Value = "Follow Me",
 	Multi = false,
@@ -1224,6 +1287,7 @@ BotsTab:Dropdown({
 
 BotsTab:Button({
 	Title = "Run Bot Task",
+	Desc = "Applies the chosen Bot Tasks behavior and current Bot Speed to all active spawned bots in BoostHubBots and cleans up any removed bot entries.",
 	Callback = function()
 		local count = 0
 		for i = #bots, 1, -1 do
@@ -1246,6 +1310,7 @@ BotsTab:Button({
 BotsTab:Toggle({
 	Title = "Become NPC",
 	Value = false,
+	Desc = "Hides your own character parts and decals while cloning the selected target into a non-colliding morph rig that follows your CFrame, speed, and jumps until toggled off.",
 	Callback = function(v)
 		if not v then
 			unmorph()
@@ -1298,9 +1363,12 @@ BotsTab:Toggle({
 
 BotsTab:Slider({
 	Title = "Bot Speed",
+	Desc = "Sets the movement speed between 8 and 200 used for spawned bots and applied during NPC control.",
 	Step = 1,
 	Value = { Min = 8, Max = 200, Default = 24 },
-	Callback = function(v) end
+	Callback = function(v)
+		botSpeedVal = tonumber(v) or botSpeedVal
+	end
 })
 
 setConn("bots_loop", RunService.Heartbeat, function(dt)
@@ -1381,6 +1449,7 @@ SettingsTab:Section({ Title = "Discord" })
 
 SettingsTab:Button({
 	Title = "Join Discord Server",
+	Desc = "Sends a local Discord RPC invite request when supported by your executor and copies the Discord server invite link to your clipboard.",
 	Callback = function()
 		local link = "https://discord.gg/fdNcwysDg"
 		local req = (syn and syn.request) or (http and http.request) or http_request or request
