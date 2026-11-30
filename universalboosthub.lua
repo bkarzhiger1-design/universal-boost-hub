@@ -1,2412 +1,2617 @@
-local Players = game:GetService("Players")
+--[[
+WindUI Multi-Tab Script Hub
+Tabs: Main, Player, ESP, Visual, Bots, Fun, Animation, Settings
+Note: Designed for Roblox Luau executor environments. External script URLs and
+Discord invite URLs are configured cleanly in HubConfig so you can update them easily.
+]]
+​local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local TeleportService = game:GetService("TeleportService")
-local VirtualUser = game:GetService("VirtualUser")
-local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local SoundService = game:GetService("SoundService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
 ​local LocalPlayer = Players.LocalPlayer
-​local function safeGet(url)
-local ok, res = pcall(function()
-return game:HttpGet(url, true)
-end)
-if ok and type(res) == "string" and #res > 0 then
-return res
-end
-local req = (syn and syn.request) or (http and http.request) or http_request or request
-if type(req) == "function" then
-local okReq, r = pcall(function()
-return req({ Url = url, Method = "GET" })
-end)
-if okReq and type(r) == "table" and type(r.Body) == "string" and #r.Body > 0 then
-return r.Body
-end
-end
-return nil
-end
-​local function loadWindUI()
-local urls = {
-"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
-"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+​--// Configuration
+local HubConfig = {
+Title = "WindUI Hub",
+DiscordInvite = "https://discord.gg/your-invite",
+DiscordAppId = "0000000000000000",
+ScriptURLs = {
+InfiniteYield = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source",
+DexExplorer = "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua",
+SimpleSpy = "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua",
+CmdX = "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source",
+FatesAdmin = "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua",
+NamelessAdmin = "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source",
+},
+AnimationPacks = {
+["Default / Cartoony"] = {
+idle1 = "rbxassetid://507766666",
+idle2 = "rbxassetid://507766951",
+walk = "rbxassetid://507777826",
+run = "rbxassetid://507767714",
+jump = "rbxassetid://507765000",
+fall = "rbxassetid://507767968",
+climb = "rbxassetid://507765644",
+swim = "rbxassetid://507784897",
+},
+["Ninja"] = {
+idle1 = "rbxassetid://656117400",
+idle2 = "rbxassetid://656118341",
+walk = "rbxassetid://656121766",
+run = "rbxassetid://656118852",
+jump = "rbxassetid://656117878",
+fall = "rbxassetid://656115606",
+climb = "rbxassetid://656114359",
+swim = "rbxassetid://656119721",
+},
+["Mage"] = {
+idle1 = "rbxassetid://707742142",
+idle2 = "rbxassetid://707855907",
+walk = "rbxassetid://707897309",
+run = "rbxassetid://707861613",
+jump = "rbxassetid://707853694",
+fall = "rbxassetid://707829716",
+climb = "rbxassetid://707726092",
+swim = "rbxassetid://707876443",
+},
+["Stylish"] = {
+idle1 = "rbxassetid://616136790",
+idle2 = "rbxassetid://616138447",
+walk = "rbxassetid://616146177",
+run = "rbxassetid://616140816",
+jump = "rbxassetid://616139451",
+fall = "rbxassetid://616134815",
+climb = "rbxassetid://616133594",
+swim = "rbxassetid://616143378",
+},
+},
 }
-for _, url in ipairs(urls) do
-local src = safeGet(url)
-if src then
-local fn, compileErr = loadstring(src)
-if type(fn) == "function" then
-local ok, ui = pcall(fn)
-if ok and type(ui) == "table" and type(ui.CreateWindow) == "function" then
-return ui
-end
+​--// Load WindUI
+local WindUI
+do
+local ok, result = pcall(function()
+return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+end)
+if ok and result then
+WindUI = result
 else
-warn("[Universal Boost Hub] Compile error: " .. tostring(compileErr))
-end
-end
-end
-return nil
-end
-​local WindUI = loadWindUI()
-if not WindUI then
-warn("[Universal Boost Hub] Failed to load WindUI.")
+warn("[WindUI Hub] Failed to load WindUI library:", result)
 return
 end
-​local function getChar()
-return LocalPlayer and LocalPlayer.Character
 end
-​local function getHum()
-local char = getChar()
-return char and char:FindFirstChildOfClass("Humanoid")
+​--// State & Cleanup Registry
+local State = {
+Unloaded = false,
+Connections = {},
+Instances = {},
+SavedWaypoints = {
+["Origin"] = Vector3.new(0, 10, 0),
+},
+​-- Player
+WalkSpeedValue = 16,
+WalkSpeedEnabled = false,
+JumpPowerValue = 50,
+JumpPowerEnabled = false,
+HipHeightValue = 2,
+HipHeightEnabled = false,
+GravityValue = workspace.Gravity,
+InfiniteJump = false,
+Noclip = false,
+FlyEnabled = false,
+FlySpeed = 60,
+SprintEnabled = false,
+SprintSpeed = 32,
+ClickTeleportEnabled = false,
+ClickTeleportRequireCtrl = false,
+TweenSpeed = 80,
+CustomCoords = Vector3.new(0, 10, 0),
+SelectedWaypoint = "Origin",
+UpStuds = 25,
+AntiAFK = false,
+AntiFling = false,
+AntiVoid = false,
+LastSafeCFrame = nil,
+GodMode = false,
+HealthRegen = false,
+Ghost = false,
+Anchored = false,
+SpinEnabled = false,
+SpinSpeed = 12,
+SelectedPlayerName = "",
+SpectatingPlayer = nil,
+FollowSelectedPlayer = false,
+​-- ESP
+PlayerESP = false,
+ESPPlayerNames = false,
+NPCESP = false,
+ESPNPCNames = false,
+ESPColor = Color3.fromRGB(0, 200, 255),
+HideOtherPlayers = false,
+​-- Visual
+AntiLag = false,
+NoFog = false,
+Fullbright = false,
+Shaders = false,
+XRayWorld = false,
+RemoveSkybox = false,
+ClockTime = Lighting.ClockTime,
+FOV = Camera and Camera.FieldOfView or 70,
+MaxZoom = LocalPlayer.CameraMaxZoomDistance,
+FreecamEnabled = false,
+FreecamSpeed = 50,
+​-- Bots
+SelectedNPCName = "",
+ControlNPC = false,
+ViewNPC = false,
+SelectedTemplateName = "",
+BotSpeed = 20,
+BotTask = "Follow You",
+BotTaskActive = false,
+BecomeNPC = false,
+​-- Fun
+RainbowCharacter = false,
+FootParticleType = "Sparkles",
+FootParticlesEnabled = false,
+MotionTrailEnabled = false,
+NeonAuraEnabled = false,
+AuraColor = Color3.fromRGB(130, 90, 255),
+MusicId = "",
+MusicVolume = 0.5,
+​-- Animation
+SelectedAnimPack = "Default / Cartoony",
+AnimSpeed = 1,
+OriginalAnimations = nil,
+​-- Settings
+UIScale = 1,
+ToggleKey = Enum.KeyCode.RightShift,
+Theme = "Dark",
+}
+​local function TrackConnection(conn)
+table.insert(State.Connections, conn)
+return conn
 end
-​local function getRoot()
-local char = getChar()
-return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char.PrimaryPart)
+​local function TrackInstance(inst)
+table.insert(State.Instances, inst)
+return inst
 end
-​local function isTyping()
-local ok, tb = pcall(function()
-return UserInputService:GetFocusedTextBox()
-end)
-return ok and tb ~= nil
+​local function Notify(title, content, duration)
+if State.Unloaded or not WindUI then
+return
 end
-​local function notify(title, content, duration, icon)
 pcall(function()
 WindUI:Notify({
-Title = title,
-Content = content,
+Title = title or "WindUI Hub",
+Content = content or "",
 Duration = duration or 4,
-Icon = icon or "rocket"
 })
 end)
 end
-​local function runExternal(name, url)
+​local function CopyToClipboard(text)
+local copyFn = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+if copyFn then
+pcall(copyFn, tostring(text))
+return true
+end
+return false
+end
+​local function GetCharacter()
+return LocalPlayer.Character
+end
+​local function GetHumanoid(char)
+char = char or GetCharacter()
+return char and char:FindFirstChildOfClass("Humanoid")
+end
+​local function GetRootPart(char)
+char = char or GetCharacter()
+if not char then
+return nil
+end
+return char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+end
+​local function RunExternalScript(name, url)
+if not url or url == "" then
+Notify(name, "No URL configured for " .. name .. ".", 3)
+return
+end
 task.spawn(function()
-local src = safeGet(url)
-if not src then
-notify("Loader", "Could not download " .. name, 4, "alert-triangle")
-return
+Notify(name, "Loading " .. name .. "...", 2.5)
+local ok, err = pcall(function()
+local source = game:HttpGet(url)
+local fn = loadstring(source)
+if not fn then
+error("loadstring returned nil")
 end
-local fn, err = loadstring(src)
-if type(fn) ~= "function" then
-notify("Loader", "Could not load " .. name .. ": " .. tostring(err), 4, "alert-triangle")
-return
-end
-local ok, runErr = pcall(fn)
-if not ok then
-notify("Loader", name .. " error: " .. tostring(runErr), 4, "alert-triangle")
+fn()
+end)
+if ok then
+Notify(name, name .. " executed successfully.", 3)
+else
+Notify(name, "Failed to load " .. name .. ": " .. tostring(err), 4)
 end
 end)
 end
-​local conns = {}
-local function setConn(name, signal, callback)
-if conns[name] then
-pcall(function() conns[name]:Disconnect() end)
-conns[name] = nil
-end
-if signal and type(signal.Connect) == "function" then
-local ok, c = pcall(function() return signal:Connect(callback) end)
-if ok and c then
-conns[name] = c
-end
-end
-end
-​local function clearConn(name)
-if conns[name] then
-pcall(function() conns[name]:Disconnect() end)
-conns[name] = nil
-end
-end
-​local Window = WindUI:CreateWindow({
-Title = "Universal Boost Hub",
+​--// Create WindUI Window
+local Window = WindUI:CreateWindow({
+Title = "Boost Hub",
 Icon = "rocket",
-Author = "by Boost Hub",
-Folder = "BoostHub",
-Size = UDim2.fromOffset(620, 480),
-MinSize = Vector2.new(520, 360),
-MaxSize = Vector2.new(900, 640),
-TabWidth = 160,
+Author = "v 1.2.0",
+Folder = "Boost_Hub_Config",
+Size = UDim2.fromOffset(580, 460),
 Theme = "Dark",
-ToggleKey = Enum.KeyCode.RightShift,
-Transparent = true,
-Resizable = true,
-HideSearchBar = false,
-ScrollBarEnabled = true,
-User = {
-Enabled = true,
-Anonymous = false,
-Callback = function()
-local display = LocalPlayer and LocalPlayer.DisplayName or "Player"
-local name = LocalPlayer and LocalPlayer.Name or "Unknown"
-notify("Profile", display .. " (@" .. name .. ")", 4, "user")
+HideSearchBar = false
+})
+​local function ApplyUIScale(scale)
+State.UIScale = scale
+pcall(function()
+local gui = Window.ScreenGui or Window.Instance
+if gui and gui:IsA("Instance") then
+local uiScale = gui:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+uiScale.Scale = scale
+uiScale.Parent = gui
 end
-}
-})
-​pcall(function()
-Window:Tag({
-Title = "Universal",
-Icon = "sparkles",
-Color = Color3.fromHex("#30ff6a"),
-Radius = 6
-})
 end)
-​local MainTab = Window:Tab({ Title = "Main", Icon = "layout-grid" })
-local PlayerTab = Window:Tab({ Title = "Player", Icon = "user" })
-local ESPTab = Window:Tab({ Title = "ESP", Icon = "eye" })
-local VisualTab = Window:Tab({ Title = "Visual", Icon = "sun" })
-local BotsTab = Window:Tab({ Title = "Bots", Icon = "bot" })
-local FunTab = Window:Tab({ Title = "Fun", Icon = "sparkles" })
-local AnimTab = Window:Tab({ Title = "Animation", Icon = "play" })
-local SettingsTab = Window:Tab({ Title = "Settings", Icon = "settings" })
-​-- Shared movement & teleport state
-local walkSpeedVal = 50
-local walkSpeedOn = false
-local jumpPowerVal = 100
-local jumpPowerOn = false
-local hipHeightVal = 2
-local hipHeightOn = false
-local sprintSpeedVal = 65
-local sprintOn = false
-local flyVal = 60
-local flyOn = false
-local spinVal = 20
-local tweenSpeedVal = 90
-local targetNameInput = ""
-local customCoordInput = ""
-local waypointNameInput = ""
-local savedWaypoints = {}
-local defaultGravity = workspace.Gravity
-local ghostOn = false
-local anchorOn = false
-​local function getSpawnPos()
-local sp = workspace:FindFirstChildOfClass("SpawnLocation") or workspace:FindFirstChild("SpawnLocation", true)
-if sp and sp:IsA("BasePart") then
-return sp.Position + Vector3.new(0, 4, 0)
+end
+​--// Tabs
+local Tabs = {
+Main = Window:Tab({ Title = "Main", Icon = "home" }),
+Player = Window:Tab({ Title = "Player", Icon = "user" }),
+ESP = Window:Tab({ Title = "ESP", Icon = "eye" }),
+Visual = Window:Tab({ Title = "Visual", Icon = "sun" }),
+Bots = Window:Tab({ Title = "Bots", Icon = "bot" }),
+Fun = Window:Tab({ Title = "Fun", Icon = "smile" }),
+Animation = Window:Tab({ Title = "Animation", Icon = "activity" }),
+Settings = Window:Tab({ Title = "Settings", Icon = "settings" }),
+}
+​--====================================================================
+-- 1. MAIN TAB
+--====================================================================
+do
+local ScriptsSection = Tabs.Main:Section({ Title = "Script Launchers", Opened = true })
+​ScriptsSection:Button({
+Title = "Infinite Yield",
+Desc = "Fetches and runs Infinite Yield in a background thread.",
+Callback = function()
+RunExternalScript("Infinite Yield", HubConfig.ScriptURLs.InfiniteYield)
+end,
+})
+​ScriptsSection:Button({
+Title = "Dex Explorer",
+Desc = "Downloads and launches Dex Explorer for live hierarchy inspection.",
+Callback = function()
+RunExternalScript("Dex Explorer", HubConfig.ScriptURLs.DexExplorer)
+end,
+})
+​ScriptsSection:Button({
+Title = "SimpleSpy",
+Desc = "Loads SimpleSpy to monitor RemoteEvent and RemoteFunction calls.",
+Callback = function()
+RunExternalScript("SimpleSpy", HubConfig.ScriptURLs.SimpleSpy)
+end,
+})
+​ScriptsSection:Button({
+Title = "CMD-X",
+Desc = "Fetches and runs CMD-X asynchronously.",
+Callback = function()
+RunExternalScript("CMD-X", HubConfig.ScriptURLs.CmdX)
+end,
+})
+​ScriptsSection:Button({
+Title = "Fates Admin",
+Desc = "Loads Fates Admin in a separate thread.",
+Callback = function()
+RunExternalScript("Fates Admin", HubConfig.ScriptURLs.FatesAdmin)
+end,
+})
+​ScriptsSection:Button({
+Title = "Nameless Admin",
+Desc = "Fetches and executes Nameless Admin from its repository.",
+Callback = function()
+RunExternalScript("Nameless Admin", HubConfig.ScriptURLs.NamelessAdmin)
+end,
+})
+​local ServerSection = Tabs.Main:Section({ Title = "Server & Utilities", Opened = true })
+​ServerSection:Button({
+Title = "Rejoin",
+Desc = "Rejoins current server when multiple players are present, or rejoins place if alone.",
+Callback = function()
+task.spawn(function()
+Notify("Rejoin", "Rejoining server...", 3)
+local playerCount = #Players:GetPlayers()
+local ok, err = pcall(function()
+if playerCount > 1 and game.JobId and game.JobId ~= "" then
+TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+else
+TeleportService:Teleport(game.PlaceId, LocalPlayer)
+end
+end)
+if not ok then
+Notify("Rejoin Failed", tostring(err), 4)
+end
+end)
+end,
+})
+​ServerSection:Button({
+Title = "Small Server Hop",
+Desc = "Queries public servers in ascending order and hops to the lowest-population open server.",
+Callback = function()
+task.spawn(function()
+Notify("Server Hop", "Searching for lowest-population server...", 3)
+local cursor = ""
+local bestServer = nil
+local lowestCount = math.huge
+​for _ = 1, 8 do
+local url = string.format(
+"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+game.PlaceId,
+cursor ~= "" and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+)
+​local ok, raw = pcall(function()
+return game:HttpGet(url)
+end)
+if not ok or not raw then
+break
+end
+​local decodedOk, data = pcall(function()
+return HttpService:JSONDecode(raw)
+end)
+if not decodedOk or type(data) ~= "table" or type(data.data) ~= "table" then
+break
+end
+​for _, srv in ipairs(data.data) do
+local id = tostring(srv.id or "")
+local playing = tonumber(srv.playing) or 0
+local maxPlayers = tonumber(srv.maxPlayers) or 0
+if id ~= "" and id ~= tostring(game.JobId) and playing > 0 and playing < maxPlayers then
+if playing < lowestCount then
+lowestCount = playing
+bestServer = id
+end
+end
+end
+​if bestServer or not data.nextPageCursor or data.nextPageCursor == "" then
+break
+end
+cursor = tostring(data.nextPageCursor)
+end
+​if bestServer then
+Notify("Server Hop", "Teleporting to server (" .. tostring(lowestCount) .. " players)...", 3)
+pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer, LocalPlayer)
+end)
+else
+Notify("Server Hop", "No smaller open server found right now.", 3.5)
+end
+end)
+end,
+})
+​ServerSection:Button({
+Title = "Server Info",
+Desc = "Shows PlaceId, PlaceVersion, and active player count.",
+Callback = function()
+local info = string.format(
+"PlaceId: %s | PlaceVersion: %s | Players: %d/%d",
+tostring(game.PlaceId),
+tostring(game.PlaceVersion),
+#Players:GetPlayers(),
+Players.MaxPlayers
+)
+Notify("Server Info", info, 5)
+end,
+})
+​ServerSection:Button({
+Title = "Copy Place ID",
+Desc = "Copies the current game's PlaceId to your clipboard.",
+Callback = function()
+if CopyToClipboard(game.PlaceId) then
+Notify("Clipboard", "Copied Place ID: " .. tostring(game.PlaceId), 3)
+else
+Notify("Clipboard", "Clipboard function not supported by executor.", 3)
+end
+end,
+})
+​ServerSection:Button({
+Title = "Copy Job ID",
+Desc = "Copies the current server's JobId to your clipboard.",
+Callback = function()
+local jobId = tostring(game.JobId)
+if CopyToClipboard(jobId) then
+Notify("Clipboard", "Copied Job ID: " .. jobId, 3)
+else
+Notify("Clipboard", "Clipboard function not supported by executor.", 3)
+end
+end,
+})
+end
+​--====================================================================
+-- 2. PLAYER TAB
+--====================================================================
+local FlyBodyVelocity, FlyBodyGyro
+local SpinBodyAngularVelocity
+local BotFolder = Instance.new("Folder")
+BotFolder.Name = "WindUI_Bots"
+BotFolder.Parent = workspace
+TrackInstance(BotFolder)
+​local function GetBaseplateCenter()
+for _, obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("BasePart") then
+local lower = string.lower(obj.Name)
+if lower == "baseplate" or string.find(lower, "baseplate", 1, true) then
+return Vector3.new(obj.Position.X, obj.Position.Y + (obj.Size.Y * 0.5) + 3, obj.Position.Z)
+end
+end
 end
 return Vector3.new(0, 10, 0)
 end
-​local function tweenTo(pos)
-local char = getChar()
-local root = getRoot()
-if not (char and root) then
-notify("Teleport", "Character not found.", 3, "alert-triangle")
+​local function GetSpawnPosition()
+for _, obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("SpawnLocation") then
+return obj.Position + Vector3.new(0, (obj.Size.Y * 0.5) + 3, 0)
+end
+end
+return GetBaseplateCenter()
+end
+​local function SmoothMoveToPosition(targetPos)
+local root = GetRootPart()
+if not root then
 return
 end
-local startCF = root.CFrame
-local goalCF = CFrame.new(pos) * (startCF - startCF.Position)
-local dist = (startCF.Position - pos).Magnitude
-local duration = math.clamp(dist / math.max(tweenSpeedVal, 1), 0.08, 4)
-​task.spawn(function()
-local elapsed = 0
-while elapsed < duration do
-local dt = RunService.RenderStepped:Wait()
-elapsed += dt
-local alpha = math.clamp(elapsed / duration, 0, 1)
-if not (getChar() and getRoot()) then return end
-pcall(function()
-getChar():PivotTo(startCF:Lerp(goalCF, alpha))
-end)
-end
-end)
-end
-​-- Main Tab
-MainTab:Section({ Title = "Scripts" })
-​MainTab:Button({
-Title = "Infinite Yield",
-Desc = "Fetches and executes the Infinite Yield command script in a background thread so you can run admin utilities, movement tools, and player commands without blocking the UI.",
-Callback = function()
-runExternal("Infinite Yield", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
-end
+local targetCFrame = CFrame.new(targetPos)
+local dist = (root.Position - targetPos).Magnitude
+local speed = math.max(State.TweenSpeed, 10)
+local duration = math.clamp(dist / speed, 0.05, 4)
+​local tween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+CFrame = targetCFrame,
 })
-​MainTab:Button({
-Title = "Dex Explorer",
-Desc = "Downloads and launches Dex Explorer so you can browse workspace instances, inspect properties, examine scripts, and explore the game hierarchy live.",
-Callback = function()
-runExternal("Dex Explorer", "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
+tween:Play()
 end
-})
-​MainTab:Button({
-Title = "SimpleSpy",
-Desc = "Loads SimpleSpy to monitor outgoing RemoteEvent and RemoteFunction calls in real time and copy generated call snippets for debugging or testing.",
-Callback = function()
-runExternal("SimpleSpy", "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua")
-end
-})
-​MainTab:Button({
-Title = "CMD-X",
-Desc = "Fetches and runs the CMD-X admin command script asynchronously, giving you access to an additional command bar, utility actions, and game controls.",
-Callback = function()
-runExternal("CMD-X", "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source")
-end
-})
-​MainTab:Button({
-Title = "Fates Admin",
-Desc = "Loads Fates Admin in a separate thread so you can use its command interface, quality-of-life shortcuts, and built-in tools alongside the hub.",
-Callback = function()
-runExternal("Fates Admin", "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua")
-end
-})
-​MainTab:Button({
-Title = "Nameless Admin",
-Desc = "Fetches and executes Nameless Admin from its repository to provide extra commands, client utilities, and interactive features in your current session.",
-Callback = function()
-runExternal("Nameless Admin", "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source")
-end
-})
-​MainTab:Section({ Title = "Server" })
-​MainTab:Button({
-Title = "Rejoin",
-Desc = "Reconnects you back into the current server instance when multiple players are present, or triggers a clean rejoin flow back into the place if you are alone.",
-Callback = function()
-if #Players:GetPlayers() <= 1 then
-pcall(function() LocalPlayer:Kick("\nRejoining...") end)
-task.wait()
-pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
-else
-pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
-end
-end
-})
-​MainTab:Button({
-Title = "Small Server Hop",
-Desc = "Queries the Roblox public servers API in ascending order, skips the current server and full instances, and teleports you into the lowest-population open server found.",
-Callback = function()
-notify("Server Hop", "Finding smallest server...", 3, "refresh-cw")
-task.spawn(function()
-local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)
-local body = safeGet(url)
-if not body then
-notify("Server Hop", "Could not fetch servers.", 4, "alert-triangle")
+​local function SetCharacterGhost(enabled)
+local char = GetCharacter()
+if not char then
 return
 end
-local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
-if not ok or type(data) ~= "table" or type(data.data) ~= "table" then
-notify("Server Hop", "Could not read server list.", 4, "alert-triangle")
-return
-end
-local best
-for _, srv in ipairs(data.data) do
-if type(srv) == "table" and srv.id ~= game.JobId and type(srv.playing) == "number" and type(srv.maxPlayers) == "number" and srv.playing < srv.maxPlayers then
-if not best or srv.playing < best.playing then
-best = srv
-end
-end
-end
-if best and best.id then
-notify("Server Hop", ("Joining server (%d/%d)"):format(best.playing, best.maxPlayers), 3, "refresh-cw")
-pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, LocalPlayer) end)
-else
-notify("Server Hop", "No other server found.", 4, "alert-triangle")
-end
-end)
-end
-})
-​MainTab:Button({
-Title = "Copy Place ID",
-Desc = "Copies the current game's numeric PlaceId to your clipboard so you can easily share or bookmark the experience.",
-Callback = function()
-if type(setclipboard) == "function" then
-pcall(function() setclipboard(tostring(game.PlaceId)) end)
-notify("Copied", "PlaceId copied: " .. tostring(game.PlaceId), 3, "clipboard")
-else
-notify("Info", "PlaceId: " .. tostring(game.PlaceId), 4, "info")
-end
-end
-})
-​MainTab:Button({
-Title = "Copy Job ID",
-Desc = "Copies the exact server instance JobId to your clipboard so friends or alts can join the same server.",
-Callback = function()
-if type(setclipboard) == "function" then
-pcall(function() setclipboard(tostring(game.JobId)) end)
-notify("Copied", "JobId copied to clipboard.", 3, "clipboard")
-else
-notify("Info", "JobId: " .. tostring(game.JobId), 4, "info")
-end
-end
-})
-​-- Player Tab
-PlayerTab:Section({ Title = "Movement" })
-​PlayerTab:Slider({
-Title = "WalkSpeed",
-Desc = "Sets the target movement speed value between 16 and 300 studs per second that gets applied while Enable WalkSpeed is turned on.",
-Step = 1,
-Value = { Min = 16, Max = 300, Default = 50 },
-Callback = function(v)
-walkSpeedVal = tonumber(v) or walkSpeedVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Enable WalkSpeed",
-Desc = "Continuously enforces your chosen WalkSpeed value on your Humanoid every Heartbeat, and restores normal walking speed (16) when toggled off.",
-Value = false,
-Callback = function(v)
-walkSpeedOn = v
-if not v then
-local hum = getHum()
-if hum then pcall(function() hum.WalkSpeed = 16 end) end
-end
-end
-})
-​PlayerTab:Slider({
-Title = "JumpPower",
-Desc = "Sets the target jump power value between 50 and 400 used by your character when Enable JumpPower is active.",
-Step = 1,
-Value = { Min = 50, Max = 400, Default = 100 },
-Callback = function(v)
-jumpPowerVal = tonumber(v) or jumpPowerVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Enable JumpPower",
-Desc = "Enables UseJumpPower and continuously applies your selected JumpPower value each Heartbeat, resetting back to 50 when disabled.",
-Value = false,
-Callback = function(v)
-jumpPowerOn = v
-if not v then
-local hum = getHum()
-if hum then pcall(function() hum.JumpPower = 50 end) end
-end
-end
-})
-​PlayerTab:Slider({
-Title = "Hip Height (R15)",
-Desc = "Sets the vertical hip height offset (0 to 10) for R15 avatars when Enable Hip Height is active so your character floats above or sits closer to the ground.",
-Step = 0.1,
-Value = { Min = 0, Max = 10, Default = 2 },
-Callback = function(v)
-hipHeightVal = tonumber(v) or hipHeightVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Enable Hip Height",
-Desc = "Applies your configured Hip Height value to R15 characters continuously and resets it back to 2 when toggled off.",
-Value = false,
-Callback = function(v)
-hipHeightOn = v
-if not v then
-local hum = getHum()
-if hum and hum.RigType == Enum.HumanoidRigType.R15 then
-pcall(function() hum.HipHeight = 2 end)
-end
-end
-end
-})
-​PlayerTab:Slider({
-Title = "Sprint Speed",
-Desc = "Sets the temporary movement speed (20 to 250) used while holding LeftShift with Sprint enabled.",
-Step = 1,
-Value = { Min = 20, Max = 250, Default = 65 },
-Callback = function(v)
-sprintSpeedVal = tonumber(v) or sprintSpeedVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Sprint (Hold LeftShift)",
-Desc = "Boosts your WalkSpeed to Sprint Speed while holding LeftShift and returns to your normal or custom WalkSpeed when released.",
-Value = false,
-Callback = function(v)
-sprintOn = v
-if not v then
-local hum = getHum()
-if hum then
-pcall(function() hum.WalkSpeed = walkSpeedOn and walkSpeedVal or 16 end)
-end
-end
-end
-})
-​setConn("stats_loop", RunService.Heartbeat, function()
-local hum = getHum()
-if not hum then return end
-local sprinting = sprintOn and not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
-if sprinting then
-pcall(function() hum.WalkSpeed = sprintSpeedVal end)
-elseif walkSpeedOn then
-pcall(function() hum.WalkSpeed = walkSpeedVal end)
-end
-if jumpPowerOn then
-pcall(function()
-hum.UseJumpPower = true
-hum.JumpPower = jumpPowerVal
-end)
-end
-if hipHeightOn and hum.RigType == Enum.HumanoidRigType.R15 then
-pcall(function() hum.HipHeight = hipHeightVal end)
-end
-end)
-​PlayerTab:Slider({
-Title = "Gravity",
-Desc = "Adjusts workspace gravity anywhere from 0 (zero-gravity floating) up to 400 to change how fast your character falls and arcs through the air.",
-Step = 1,
-Value = { Min = 0, Max = 400, Default = math.floor(defaultGravity) },
-Callback = function(v)
-local n = tonumber(v)
-if n then
-pcall(function() workspace.Gravity = n end)
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Infinite Jump",
-Desc = "Listens for jump requests and forces your Humanoid into the Jumping state on demand so you can jump again mid-air without touching ground.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("inf_jump", UserInputService.JumpRequest, function()
-local hum = getHum()
-if hum then
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
-end
-end)
-else
-clearConn("inf_jump")
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Noclip",
-Desc = "Runs during Stepped to turn off CanCollide on all BaseParts in your character, letting you pass through walls, obstacles, and tight geometry.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("noclip", RunService.Stepped, function()
-local char = getChar()
-if not char then return end
 for _, part in ipairs(char:GetDescendants()) do
-if part:IsA("BasePart") and part.CanCollide then
-pcall(function() part.CanCollide = false end)
-end
-end
-end)
-else
-clearConn("noclip")
-end
-end
-})
-​PlayerTab:Section({ Title = "Fly" })
-​local bvObj, bgObj
-​local function stopFly()
-clearConn("fly")
-if bvObj then pcall(function() bvObj:Destroy() end) bvObj = nil end
-if bgObj then pcall(function() bgObj:Destroy() end) bgObj = nil end
-local hum = getHum()
-if hum then pcall(function() hum.PlatformStand = false end) end
-end
-​local function startFly()
-setConn("fly", RunService.RenderStepped, function()
-local root = getRoot()
-local hum = getHum()
-local cam = workspace.CurrentCamera
-if not (root and hum and cam) then return end
-​if not bvObj or bvObj.Parent ~= root then
-if bvObj then pcall(function() bvObj:Destroy() end) end
-bvObj = Instance.new("BodyVelocity")
-bvObj.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-bvObj.Velocity = Vector3.zero
-bvObj.Parent = root
-end
-​if not bgObj or bgObj.Parent ~= root then
-if bgObj then pcall(function() bgObj:Destroy() end) end
-bgObj = Instance.new("BodyGyro")
-bgObj.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-bgObj.P = 1e4
-bgObj.D = 100
-bgObj.Parent = root
-end
-​pcall(function() hum.PlatformStand = true end)
-​local look = cam.CFrame.LookVector
-local right = cam.CFrame.RightVector
-local flatLook = Vector3.new(look.X, 0, look.Z)
-local flatRight = Vector3.new(right.X, 0, right.Z)
-flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.new(0, 0, -1)
-flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.new(1, 0, 0)
-​local md = hum.MoveDirection
-local dir = look * md:Dot(flatLook) + right * md:Dot(flatRight)
-if not isTyping() then
-if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
-if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
-end
-​pcall(function()
-bvObj.Velocity = dir * flyVal
-bgObj.CFrame = cam.CFrame
-end)
-end)
-end
-​PlayerTab:Slider({
-Title = "Fly Speed",
-Desc = "Controls flight velocity between 10 and 300 studs per second when Fly is toggled on, supporting movement direction, Space up, and LeftControl down.",
-Step = 1,
-Value = { Min = 10, Max = 300, Default = 60 },
-Callback = function(v)
-flyVal = tonumber(v) or flyVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Fly",
-Desc = "Attaches BodyVelocity and BodyGyro to your root part, sets PlatformStand, and steers you along your camera and movement input until turned off.",
-Value = false,
-Callback = function(v)
-flyOn = v
-if v then startFly() else stopFly() end
-end
-})
-​PlayerTab:Section({ Title = "Protection" })
-​PlayerTab:Toggle({
-Title = "Anti AFK",
-Desc = "Hooks LocalPlayer.Idled and simulates a right-click input with VirtualUser whenever Roblox fires the idle prompt so you stay connected longer.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("anti_afk", LocalPlayer.Idled, function()
-pcall(function()
-VirtualUser:CaptureController()
-VirtualUser:ClickButton2(Vector2.new())
-end)
-end)
-else
-clearConn("anti_afk")
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Anti Fling",
-Desc = "Disables collisions on other players' character parts each Stepped frame and zeroes extreme linear or angular velocity spikes on your root part while not flying.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("anti_fling", RunService.Stepped, function()
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and plr.Character then
-for _, part in ipairs(plr.Character:GetDescendants()) do
-if part:IsA("BasePart") and part.CanCollide then
-pcall(function() part.CanCollide = false end)
+if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+part.LocalTransparencyModifier = enabled and 0.65 or 0
 end
 end
 end
-end
-local root = getRoot()
-if root and not flyOn then
-pcall(function()
-if root.AssemblyLinearVelocity.Magnitude > 150 or root.AssemblyAngularVelocity.Magnitude > 50 then
-root.AssemblyLinearVelocity = Vector3.zero
-root.AssemblyAngularVelocity = Vector3.zero
-end
-end)
-end
-end)
-else
-clearConn("anti_fling")
-end
-end
-})
-​local safeCF
-PlayerTab:Toggle({
-Title = "Anti Void",
-Desc = "Saves your last grounded CFrame while standing on a floor and teleports you back up safely if you fall near FallenPartsDestroyHeight.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("anti_void", RunService.Heartbeat, function()
-local root = getRoot()
-local hum = getHum()
-if not (root and hum) then return end
-pcall(function()
-if hum.FloorMaterial ~= Enum.Material.Air then
-safeCF = root.CFrame
-elseif safeCF and root.Position.Y < workspace.FallenPartsDestroyHeight + 100 then
-root.AssemblyLinearVelocity = Vector3.zero
-root.CFrame = safeCF + Vector3.new(0, 5, 0)
-end
-end)
-end)
-else
-clearConn("anti_void")
-end
-end
-})
-​PlayerTab:Section({ Title = "Character" })
-​PlayerTab:Toggle({
-Title = "God Mode",
-Desc = "Monitors your Humanoid every Heartbeat and keeps Health topped up to MaxHealth whenever you are alive and take damage.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("god_mode", RunService.Heartbeat, function()
-local hum = getHum()
-if hum and hum.Health > 0 and hum.Health < hum.MaxHealth then
-pcall(function() hum.Health = hum.MaxHealth end)
-end
-end)
-else
-clearConn("god_mode")
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Ghost Mode",
-Desc = "Sets LocalTransparencyModifier to 0.85 across all parts of your character so your avatar appears semi-transparent locally.",
-Value = false,
-Callback = function(v)
-ghostOn = v
-if v then
-setConn("ghost", RunService.RenderStepped, function()
-local char = getChar()
-if not char then return end
-for _, part in ipairs(char:GetDescendants()) do
-if part:IsA("BasePart") then
-pcall(function() part.LocalTransparencyModifier = 0.85 end)
-end
-end
-end)
-else
-clearConn("ghost")
-local char = getChar()
-if char then
-for _, part in ipairs(char:GetDescendants()) do
-if part:IsA("BasePart") then
-pcall(function() part.LocalTransparencyModifier = 0 end)
-end
-end
-end
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Anchor Character",
-Desc = "Anchors your character's root part in place so physics, knockback, and moving platforms cannot push you around.",
-Value = false,
-Callback = function(v)
-anchorOn = v
-local root = getRoot()
+​local function SetCharacterAnchored(anchored)
+local root = GetRootPart()
 if root then
-pcall(function() root.Anchored = v end)
+root.Anchored = anchored
 end
 end
-})
-​PlayerTab:Slider({
-Title = "Spin Speed",
-Desc = "Sets the rotation angle step in degrees (1 to 100) applied per Heartbeat to your character root while Spin is toggled on.",
-Step = 1,
-Value = { Min = 1, Max = 100, Default = 20 },
-Callback = function(v)
-spinVal = tonumber(v) or spinVal
+​local function StopFly()
+if FlyBodyVelocity then
+FlyBodyVelocity:Destroy()
+FlyBodyVelocity = nil
 end
-})
-​PlayerTab:Toggle({
-Title = "Spin",
-Desc = "Continuously rotates your character around the vertical axis each Heartbeat using the configured Spin Speed.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("spin", RunService.Heartbeat, function()
-local root = getRoot()
-if root then
-pcall(function()
-root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(spinVal), 0)
-end)
+if FlyBodyGyro then
+FlyBodyGyro:Destroy()
+FlyBodyGyro = nil
 end
-end)
-else
-clearConn("spin")
+local hum = GetHumanoid()
+if hum then
+hum.PlatformStand = false
 end
 end
-})
-​PlayerTab:Button({
-Title = "Full Heal",
-Desc = "Immediately restores your Humanoid's Health back to its current MaxHealth value.",
-Callback = function()
-local hum = getHum()
-if hum then pcall(function() hum.Health = hum.MaxHealth end) end
+​local function StartFly()
+StopFly()
+local root = GetRootPart()
+local hum = GetHumanoid()
+if not root or not hum then
+return
 end
-})
-​PlayerTab:Button({
-Title = "Sit",
-Desc = "Sets Humanoid.Sit to true on your current character so you sit down immediately wherever you are standing.",
-Callback = function()
-local hum = getHum()
-if hum then pcall(function() hum.Sit = true end) end
+hum.PlatformStand = true
+​FlyBodyVelocity = Instance.new("BodyVelocity")
+FlyBodyVelocity.Name = "WindUIFlyVelocity"
+FlyBodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+FlyBodyVelocity.Velocity = Vector3.zero
+FlyBodyVelocity.Parent = root
+​FlyBodyGyro = Instance.new("BodyGyro")
+FlyBodyGyro.Name = "WindUIFlyGyro"
+FlyBodyGyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+FlyBodyGyro.P = 1e4
+FlyBodyGyro.CFrame = Camera.CFrame
+FlyBodyGyro.Parent = root
 end
-})
-​PlayerTab:Section({ Title = "Target & Teleport" })
-​local function findPlayer(name)
-local q = tostring(name or ""):lower()
-if q == "" then return nil end
+​local function StopSpin()
+if SpinBodyAngularVelocity then
+SpinBodyAngularVelocity:Destroy()
+SpinBodyAngularVelocity = nil
+end
+end
+​local function StartSpin()
+StopSpin()
+local root = GetRootPart()
+if not root then
+return
+end
+SpinBodyAngularVelocity = Instance.new("BodyAngularVelocity")
+SpinBodyAngularVelocity.Name = "WindUISpin"
+SpinBodyAngularVelocity.MaxTorque = Vector3.new(0, math.huge, 0)
+SpinBodyAngularVelocity.AngularVelocity = Vector3.new(0, State.SpinSpeed, 0)
+SpinBodyAngularVelocity.Parent = root
+end
+​local function FindPlayerByPartialName(query)
+if not query or query == "" then
+return nil
+end
+local q = string.lower(query)
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer then
-if plr.Name:lower():sub(1, #q) == q or plr.DisplayName:lower():sub(1, #q) == q then
+if string.find(string.lower(plr.Name), q, 1, true)
+or string.find(string.lower(plr.DisplayName), q, 1, true) then
 return plr
 end
 end
 end
 return nil
 end
-​PlayerTab:Input({
-Title = "Player Name",
-Desc = "Enter the start of another player's username or display name to match them for Teleport, Tween, Follow, and Spectate actions.",
-Value = "",
-Placeholder = "Username",
-Callback = function(v)
-targetNameInput = v
-end
-})
-​PlayerTab:Button({
-Title = "Teleport to Player",
-Desc = "Instantly places your character slightly behind the matched target player's root part.",
-Callback = function()
-local plr = findPlayer(targetNameInput)
-local tRoot = plr and plr.Character and (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart)
-local myRoot = getRoot()
-if myRoot and tRoot then
-pcall(function() myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3) end)
-else
-notify("Teleport", "Player not found.", 3, "alert-triangle")
+​local function GetPlayerNamesList(includeSelf)
+local list = {}
+for _, plr in ipairs(Players:GetPlayers()) do
+if includeSelf or plr ~= LocalPlayer then
+table.insert(list, plr.Name)
 end
 end
-})
-​PlayerTab:Button({
-Title = "Tween to Player",
-Desc = "Smoothly glides your character toward the matched player's current position using your configured Tween Speed.",
-Callback = function()
-local plr = findPlayer(targetNameInput)
-local tRoot = plr and plr.Character and (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart)
-if tRoot then
-tweenTo(tRoot.Position + Vector3.new(0, 2, 0))
-else
-notify("Tween", "Player not found.", 3, "alert-triangle")
+table.sort(list)
+return list
 end
-end
-})
-​PlayerTab:Toggle({
-Title = "Follow Player",
-Desc = "Continuously keeps your character positioned right behind the matched player each Heartbeat until toggled off.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("follow_plr", RunService.Heartbeat, function()
-local plr = findPlayer(targetNameInput)
-local tRoot = plr and plr.Character and (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart)
-local myRoot = getRoot()
-if myRoot and tRoot then
-pcall(function()
-myRoot.AssemblyLinearVelocity = Vector3.zero
-myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
-end)
-end
-end)
-else
-clearConn("follow_plr")
-end
-end
-})
-​PlayerTab:Toggle({
-Title = "Spectate Player",
-Desc = "Switches your camera subject to the matched player's Humanoid while active, and returns camera control back to your own Humanoid when disabled.",
-Value = false,
-Callback = function(v)
-local cam = workspace.CurrentCamera
-if not cam then return end
-if v then
-local plr = findPlayer(targetNameInput)
-local tHum = plr and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-if tHum then
-pcall(function() cam.CameraSubject = tHum end)
-else
-notify("Spectate", "Player not found.", 3, "alert-triangle")
-end
-else
-local myHum = getHum()
-if myHum then pcall(function() cam.CameraSubject = myHum end) end
-end
-end
-})
-​PlayerTab:Slider({
-Title = "Tween Speed",
-Desc = "Controls how fast smooth teleports move your character in studs per second (20 to 500) for Tween to Player, Coordinates, and Waypoints.",
-Step = 10,
-Value = { Min = 20, Max = 500, Default = 90 },
-Callback = function(v)
-tweenSpeedVal = tonumber(v) or tweenSpeedVal
-end
-})
-​PlayerTab:Toggle({
-Title = "Click Teleport",
-Desc = "When enabled, holding LeftControl and left-clicking in the world teleports your character 3 studs above the mouse hit position.",
-Value = false,
-Callback = function(v)
-if v then
-setConn("click_tp", UserInputService.InputBegan, function(input, gp)
-if gp or isTyping() then return end
-if input.UserInputType == Enum.UserInputType.MouseButton1 and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-local root = getRoot()
-local ok, mouse = pcall(function() return LocalPlayer:GetMouse() end)
-if root and ok and mouse and mouse.Hit then
-pcall(function() root.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)) end)
-end
-end
-end)
-else
-clearConn("click_tp")
-end
-end
-})
-​PlayerTab:Button({
-Title = "Go to Spawn",
-Desc = "Smoothly moves your character back to the map's SpawnLocation (or world origin if no SpawnLocation exists).",
-Callback = function()
-tweenTo(getSpawnPos())
-end
-})
-​PlayerTab:Button({
-Title = "Teleport Up 50 Studs",
-Desc = "Moves your character 50 studs straight upward from your current position to escape enclosures or reach elevated ledges.",
-Callback = function()
-local root = getRoot()
-if root then
-tweenTo(root.Position + Vector3.new(0, 50, 0))
-end
-end
-})
-​PlayerTab:Input({
-Title = "Custom Coordinates (x, y, z)",
-Desc = "Enter target world coordinates formatted as x, y, z (for example: 0, 25, 0) to teleport there.",
-Value = "",
-Placeholder = "0, 25, 0",
-Callback = function(v)
-customCoordInput = v
-end
-})
-​PlayerTab:Button({
-Title = "Teleport to Coordinates",
-Desc = "Parses the x, y, z values entered in Custom Coordinates and smoothly moves your character to that exact world location.",
-Callback = function()
-local x, y, z = string.match(tostring(customCoordInput or ""), "^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
-if x and y and z then
-tweenTo(Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
-else
-notify("Teleport", "Use format: x, y, z", 4, "alert-triangle")
-end
-end
-})
-​PlayerTab:Input({
-Title = "Waypoint Name",
-Desc = "Type a name (such as base or shop) to save or recall a custom map location during this session.",
-Value = "",
-Placeholder = "e.g. base",
-Callback = function(v)
-waypointNameInput = v
-end
-})
-​PlayerTab:Button({
-Title = "Save Current Waypoint",
-Desc = "Stores your character's current CFrame under the entered Waypoint Name so you can return to it anytime.",
-Callback = function()
-local root = getRoot()
-if not root then return end
-local name = tostring(waypointNameInput or "")
-if name == "" then name = "default" end
-savedWaypoints[name] = root.CFrame
-notify("Waypoints", "Saved waypoint: " .. name, 3, "map-pin")
-end
-})
-​PlayerTab:Button({
-Title = "Teleport to Waypoint",
-Desc = "Smoothly moves your character back to the saved position matching your entered Waypoint Name.",
-Callback = function()
-local name = tostring(waypointNameInput or "")
-if name == "" then name = "default" end
-local cf = savedWaypoints[name]
-if cf then
-tweenTo(cf.Position)
-else
-notify("Waypoints", "No saved waypoint named '" .. name .. "'.", 3, "alert-triangle")
-end
-end
-})
-​PlayerTab:Section({ Title = "Misc" })
-​PlayerTab:Button({
-Title = "Reset Character",
-Desc = "Sets your Humanoid's Health to 0 so your character resets and respawns cleanly.",
-Callback = function()
-local hum = getHum()
-if hum then pcall(function() hum.Health = 0 end) end
-end
-})
-​PlayerTab:Button({
-Title = "Reset Movement",
-Desc = "Resets your character's WalkSpeed back to 16, JumpPower back to 50, HipHeight to 2, and workspace Gravity back to its default value.",
-Callback = function()
-local hum = getHum()
+​do
+local MoveSection = Tabs.Player:Section({ Title = "Movement & Physics", Opened = true })
+​MoveSection:Slider({
+Title = "WalkSpeed",
+Desc = "Target walking speed (16 - 300).",
+Min = 16,
+Max = 300,
+Default = 16,
+Callback = function(val)
+State.WalkSpeedValue = val
+if State.WalkSpeedEnabled and not State.SprintEnabled then
+local hum = GetHumanoid()
 if hum then
+hum.WalkSpeed = val
+end
+end
+end,
+})
+​MoveSection:Toggle({
+Title = "Enable WalkSpeed",
+Desc = "Continuously enforces WalkSpeed while enabled.",
+Default = false,
+Callback = function(val)
+State.WalkSpeedEnabled = val
+local hum = GetHumanoid()
+if hum then
+hum.WalkSpeed = val and State.WalkSpeedValue or 16
+end
+end,
+})
+​MoveSection:Slider({
+Title = "JumpPower",
+Desc = "Target jump power (50 - 400).",
+Min = 50,
+Max = 400,
+Default = 50,
+Callback = function(val)
+State.JumpPowerValue = val
+if State.JumpPowerEnabled then
+local hum = GetHumanoid()
+if hum then
+hum.UseJumpPower = true
+hum.JumpPower = val
+end
+end
+end,
+})
+​MoveSection:Toggle({
+Title = "Enable JumpPower",
+Desc = "Applies JumpPower with UseJumpPower enabled.",
+Default = false,
+Callback = function(val)
+State.JumpPowerEnabled = val
+local hum = GetHumanoid()
+if hum then
+hum.UseJumpPower = val
+hum.JumpPower = val and State.JumpPowerValue or 50
+end
+end,
+})
+​MoveSection:Slider({
+Title = "Hip Height (R15)",
+Desc = "Adjusts R15 character HipHeight (0 - 10).",
+Min = 0,
+Max = 10,
+Default = 2,
+Callback = function(val)
+State.HipHeightValue = val
+State.HipHeightEnabled = true
+local hum = GetHumanoid()
+if hum and hum.RigType == Enum.HumanoidRigType.R15 then
+hum.HipHeight = val
+end
+end,
+})
+​MoveSection:Slider({
+Title = "Gravity",
+Desc = "Adjusts workspace gravity (0 - 400).",
+Min = 0,
+Max = 400,
+Default = math.clamp(workspace.Gravity, 0, 400),
+Callback = function(val)
+State.GravityValue = val
+workspace.Gravity = val
+end,
+})
+​MoveSection:Toggle({
+Title = "Infinite Jump",
+Desc = "Allows mid-air jumping on demand.",
+Default = false,
+Callback = function(val)
+State.InfiniteJump = val
+end,
+})
+​MoveSection:Toggle({
+Title = "Noclip",
+Desc = "Disables collisions on character BaseParts each Stepped frame.",
+Default = false,
+Callback = function(val)
+State.Noclip = val
+end,
+})
+​MoveSection:Toggle({
+Title = "Fly",
+Desc = "Directional flight with Space (up) and LeftControl (down).",
+Default = false,
+Callback = function(val)
+State.FlyEnabled = val
+if val then
+StartFly()
+else
+StopFly()
+end
+end,
+})
+​MoveSection:Slider({
+Title = "Fly Speed",
+Desc = "Flight speed (10 - 300).",
+Min = 10,
+Max = 300,
+Default = 60,
+Callback = function(val)
+State.FlySpeed = val
+end,
+})
+​MoveSection:Toggle({
+Title = "Sprint (Hold LeftShift)",
+Desc = "Boosts speed while holding LeftShift.",
+Default = false,
+Callback = function(val)
+State.SprintEnabled = val
+if not val then
+local hum = GetHumanoid()
+if hum then
+hum.WalkSpeed = State.WalkSpeedEnabled and State.WalkSpeedValue or 16
+end
+end
+end,
+})
+​MoveSection:Slider({
+Title = "Sprint Speed",
+Desc = "Speed while holding LeftShift.",
+Min = 16,
+Max = 300,
+Default = 32,
+Callback = function(val)
+State.SprintSpeed = val
+end,
+})
+​local TpSection = Tabs.Player:Section({ Title = "Teleportation & Waypoints", Opened = false })
+​TpSection:Toggle({
+Title = "Click Teleport",
+Desc = "Smoothly tweens character toward cursor position on click.",
+Default = false,
+Callback = function(val)
+State.ClickTeleportEnabled = val
+end,
+})
+​TpSection:Toggle({
+Title = "Require LeftControl for Click TP",
+Desc = "Only click-teleport while holding LeftControl.",
+Default = false,
+Callback = function(val)
+State.ClickTeleportRequireCtrl = val
+end,
+})
+​TpSection:Slider({
+Title = "Tween Speed",
+Desc = "Studs per second for smooth teleports.",
+Min = 15,
+Max = 300,
+Default = 80,
+Callback = function(val)
+State.TweenSpeed = val
+end,
+})
+​TpSection:Input({
+Title = "Coordinates (X, Y, Z)",
+Desc = "Example: 0, 25, 0",
+Default = "0, 10, 0",
+Placeholder = "X, Y, Z",
+Callback = function(text)
+local x, y, z = string.match(text or "", "^%s*([%-%.%d]+)%s*,%s*([%-%.%d]+)%s*,%s*([%-%.%d]+)%s*$")
+if x and y and z then
+State.CustomCoords = Vector3.new(tonumber(x), tonumber(y), tonumber(z))
+end
+end,
+})
+​TpSection:Button({
+Title = "Teleport to Coordinates",
+Desc = "Smoothly moves character to entered X, Y, Z.",
+Callback = function()
+SmoothMoveToPosition(State.CustomCoords)
+end,
+})
+​local waypointDropdown = TpSection:Dropdown({
+Title = "Saved Waypoints",
+Values = { "Origin" },
+Default = "Origin",
+Callback = function(val)
+State.SelectedWaypoint = val
+end,
+})
+​local newWaypointName = "CustomSpot"
+TpSection:Input({
+Title = "New Waypoint Name",
+Desc = "Enter a label to save your current position.",
+Default = "CustomSpot",
+Placeholder = "Waypoint Name",
+Callback = function(text)
+if text and text ~= "" then
+newWaypointName = text
+end
+end,
+})
+​TpSection:Button({
+Title = "Save Current Position as Waypoint",
+Desc = "Saves your current root position under the waypoint name.",
+Callback = function()
+local root = GetRootPart()
+if root then
+State.SavedWaypoints[newWaypointName] = root.Position
+local names = {}
+for k in pairs(State.SavedWaypoints) do
+table.insert(names, k)
+end
+table.sort(names)
 pcall(function()
+waypointDropdown:Refresh(names, newWaypointName)
+end)
+State.SelectedWaypoint = newWaypointName
+Notify("Waypoints", "Saved waypoint '" .. newWaypointName .. "'.", 3)
+end
+end,
+})
+​TpSection:Button({
+Title = "Teleport to Selected Waypoint",
+Desc = "Moves to the selected saved waypoint.",
+Callback = function()
+local pos = State.SavedWaypoints[State.SelectedWaypoint]
+if pos then
+SmoothMoveToPosition(pos)
+else
+Notify("Waypoints", "Selected waypoint not found.", 3)
+end
+end,
+})
+​TpSection:Button({
+Title = "Teleport to Spawn",
+Desc = "Moves smoothly to a SpawnLocation.",
+Callback = function()
+SmoothMoveToPosition(GetSpawnPosition())
+end,
+})
+​TpSection:Button({
+Title = "Teleport to Baseplate Center",
+Desc = "Moves smoothly to the center of the baseplate.",
+Callback = function()
+SmoothMoveToPosition(GetBaseplateCenter())
+end,
+})
+​TpSection:Slider({
+Title = "Up Studs",
+Desc = "Studs to move upward when clicking Teleport Up.",
+Min = 5,
+Max = 300,
+Default = 25,
+Callback = function(val)
+State.UpStuds = val
+end,
+})
+​TpSection:Button({
+Title = "Teleport Up",
+Desc = "Smoothly moves upward by Up Studs.",
+Callback = function()
+local root = GetRootPart()
+if root then
+SmoothMoveToPosition(root.Position + Vector3.new(0, State.UpStuds, 0))
+end
+end,
+})
+​local ProtectionSection = Tabs.Player:Section({ Title = "Protection & Character Actions", Opened = false })
+​ProtectionSection:Toggle({
+Title = "Anti AFK",
+Desc = "Prevents idle kick using VirtualUser on LocalPlayer.Idled.",
+Default = false,
+Callback = function(val)
+State.AntiAFK = val
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Anti Fling",
+Desc = "Disables collisions on other players' parts and zeroes extreme velocity spikes.",
+Default = false,
+Callback = function(val)
+State.AntiFling = val
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Anti Void",
+Desc = "Teleports back to last safe grounded spot or spawn if falling into void.",
+Default = false,
+Callback = function(val)
+State.AntiVoid = val
+end,
+})
+​ProtectionSection:Toggle({
+Title = "God Mode & Health Regen",
+Desc = "Keeps Humanoid health topped up and boosts local MaxHealth.",
+Default = false,
+Callback = function(val)
+State.GodMode = val
+State.HealthRegen = val
+local hum = GetHumanoid()
+if hum and val then
+hum.MaxHealth = math.max(hum.MaxHealth, 1e6)
+hum.Health = hum.MaxHealth
+end
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Ghost",
+Desc = "Makes your character semi-transparent locally.",
+Default = false,
+Callback = function(val)
+State.Ghost = val
+SetCharacterGhost(val)
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Anchor Character",
+Desc = "Anchors or unanchors your HumanoidRootPart.",
+Default = false,
+Callback = function(val)
+State.Anchored = val
+SetCharacterAnchored(val)
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Spin",
+Desc = "Continuously spins your character around the vertical axis.",
+Default = false,
+Callback = function(val)
+State.SpinEnabled = val
+if val then
+StartSpin()
+else
+StopSpin()
+end
+end,
+})
+​ProtectionSection:Slider({
+Title = "Spin Speed",
+Desc = "Angular spin speed.",
+Min = 1,
+Max = 80,
+Default = 12,
+Callback = function(val)
+State.SpinSpeed = val
+if SpinBodyAngularVelocity then
+SpinBodyAngularVelocity.AngularVelocity = Vector3.new(0, val, 0)
+end
+end,
+})
+​ProtectionSection:Button({
+Title = "Sit",
+Desc = "Forces Humanoid.Sit = true in place.",
+Callback = function()
+local hum = GetHumanoid()
+if hum then
+hum.Sit = true
+end
+end,
+})
+​ProtectionSection:Input({
+Title = "Target Player Name",
+Desc = "Partial or full username / display name.",
+Default = "",
+Placeholder = "Enter player name...",
+Callback = function(text)
+State.SelectedPlayerName = text or ""
+end,
+})
+​local playerDropdown = ProtectionSection:Dropdown({
+Title = "Select Target Player",
+Values = GetPlayerNamesList(false),
+Default = "",
+Callback = function(val)
+if val and val ~= "" then
+State.SelectedPlayerName = val
+end
+end,
+})
+​local function RefreshPlayerDropdowns()
+local names = GetPlayerNamesList(false)
+pcall(function()
+playerDropdown:Refresh(names, names[1] or "")
+end)
+end
+​TrackConnection(Players.PlayerAdded:Connect(RefreshPlayerDropdowns))
+TrackConnection(Players.PlayerRemoving:Connect(function(plr)
+if State.SpectatingPlayer == plr then
+State.SpectatingPlayer = nil
+local hum = GetHumanoid()
+if hum and Camera then
+Camera.CameraSubject = hum
+end
+end
+RefreshPlayerDropdowns()
+end))
+​ProtectionSection:Button({
+Title = "Teleport to Player",
+Desc = "Teleports to the matched target player.",
+Callback = function()
+local target = FindPlayerByPartialName(State.SelectedPlayerName)
+local targetRoot = target and GetRootPart(target.Character)
+local myRoot = GetRootPart()
+if targetRoot and myRoot then
+myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+else
+Notify("Target Player", "Target player or character not found.", 3)
+end
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Spectate Player",
+Desc = "Attaches camera to the selected target player.",
+Default = false,
+Callback = function(val)
+if val then
+local target = FindPlayerByPartialName(State.SelectedPlayerName)
+local targetHum = target and GetHumanoid(target.Character)
+if target and targetHum and Camera then
+State.SpectatingPlayer = target
+Camera.CameraSubject = targetHum
+else
+State.SpectatingPlayer = nil
+Notify("Spectate", "Could not find target player's Humanoid.", 3)
+end
+else
+State.SpectatingPlayer = nil
+local myHum = GetHumanoid()
+if myHum and Camera then
+Camera.CameraSubject = myHum
+end
+end
+end,
+})
+​ProtectionSection:Toggle({
+Title = "Follow Selected Player",
+Desc = "Follows behind the selected target player.",
+Default = false,
+Callback = function(val)
+State.FollowSelectedPlayer = val
+end,
+})
+​ProtectionSection:Button({
+Title = "Reset Character",
+Desc = "Respawns character by setting Humanoid health to 0.",
+Callback = function()
+local hum = GetHumanoid()
+if hum then
+hum.Health = 0
+end
+end,
+})
+​ProtectionSection:Button({
+Title = "Reset Movement",
+Desc = "Resets WalkSpeed, JumpPower, HipHeight, and Gravity to defaults.",
+Callback = function()
+State.WalkSpeedEnabled = false
+State.WalkSpeedValue = 16
+State.JumpPowerEnabled = false
+State.JumpPowerValue = 50
+State.HipHeightEnabled = false
+State.HipHeightValue = 2
+State.GravityValue = 196.2
+workspace.Gravity = 196.2
+​local hum = GetHumanoid()
+if hum then
 hum.WalkSpeed = 16
 hum.JumpPower = 50
+hum.UseJumpPower = false
 if hum.RigType == Enum.HumanoidRigType.R15 then
 hum.HipHeight = 2
 end
-end)
 end
-pcall(function() workspace.Gravity = defaultGravity end)
-notify("Player", "Reset movement settings.", 3, "rotate-ccw")
-end
+Notify("Movement", "Reset WalkSpeed, JumpPower, HipHeight, and Gravity.", 3)
+end,
 })
-​-- ESP Tab
-local espHolder = Instance.new("Folder")
-espHolder.Name = "BoostHubESP"
-pcall(function()
-espHolder.Parent = (type(gethui) == "function" and gethui()) or game:GetService("CoreGui")
-end)
-​local showPlayerNames = false
-local showNPCNames = false
-local playerESPColor = Color3.fromRGB(255, 70, 70)
-​local function makeESP(getColor, rate, namesEnabled, collectTargets)
-local items = {}
-local loopConn
-local lastScan = 0
-​local function removeTarget(model)
-local entry = items[model]
+end
+​--====================================================================
+-- 3. ESP TAB
+--====================================================================
+local ESPVisuals = {} -- [model] = { Highlight = Highlight, Billboard = BillboardGui, Label = TextLabel }
+​local function RemoveESPForModel(model)
+local entry = ESPVisuals[model]
 if entry then
-if entry.hl then pcall(function() entry.hl:Destroy() end) end
-if entry.bb then pcall(function() entry.bb:Destroy() end) end
-items[model] = nil
+if entry.Highlight then
+entry.Highlight:Destroy()
+end
+if entry.Billboard then
+entry.Billboard:Destroy()
+end
+ESPVisuals[model] = nil
 end
 end
-​local function addTarget(model, title)
-local anchor = model:FindFirstChild("Head") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-if not anchor then return end
-​local c = getColor()
+​local function EnsureESPForModel(model, titleText, showName)
+if not model or not model.Parent then
+return
+end
+local headOrRoot = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+if not headOrRoot then
+return
+end
+​local entry = ESPVisuals[model]
+if not entry then
 local hl = Instance.new("Highlight")
+hl.Name = "WindUI_ESP_Highlight"
 hl.Adornee = model
-hl.FillColor = c
-hl.OutlineColor = Color3.new(1, 1, 1)
-hl.FillTransparency = 0.6
 hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-hl.Parent = espHolder
+hl.FillColor = State.ESPColor
+hl.OutlineColor = State.ESPColor
+hl.FillTransparency = 0.55
+hl.OutlineTransparency = 0
+hl.Parent = model
 ​local bb = Instance.new("BillboardGui")
-bb.Adornee = anchor
-bb.Size = UDim2.fromOffset(200, 30)
-bb.StudsOffset = Vector3.new(0, 2.5, 0)
+bb.Name = "WindUI_ESP_Tag"
+bb.Adornee = headOrRoot
+bb.Size = UDim2.fromOffset(180, 38)
+bb.StudsOffset = Vector3.new(0, 2.8, 0)
 bb.AlwaysOnTop = true
-bb.Enabled = namesEnabled()
-bb.Parent = espHolder
+bb.Enabled = showName
+bb.Parent = headOrRoot
 ​local lbl = Instance.new("TextLabel")
-lbl.BackgroundTransparency = 1
 lbl.Size = UDim2.fromScale(1, 1)
-lbl.TextColor3 = c
-lbl.TextStrokeTransparency = 0.3
-lbl.TextSize = 14
+lbl.BackgroundTransparency = 1
+lbl.TextColor3 = State.ESPColor
+lbl.TextStrokeTransparency = 0.25
 lbl.Font = Enum.Font.GothamBold
+lbl.TextSize = 12
+lbl.Text = titleText
 lbl.Parent = bb
-​items[model] = { hl = hl, bb = bb, lbl = lbl, title = title, anchor = anchor }
+​entry = {
+Highlight = hl,
+Billboard = bb,
+Label = lbl,
+}
+ESPVisuals[model] = entry
 end
-​local function refreshNames()
-local show = namesEnabled()
-for _, entry in pairs(items) do
-if entry.bb then pcall(function() entry.bb.Enabled = show end) end
+​entry.Highlight.FillColor = State.ESPColor
+entry.Highlight.OutlineColor = State.ESPColor
+entry.Billboard.Enabled = showName
+entry.Label.TextColor3 = State.ESPColor
 end
-end
-​local function refreshColors()
-local c = getColor()
-for _, entry in pairs(items) do
-if entry.hl then pcall(function() entry.hl.FillColor = c end) end
-if entry.lbl then pcall(function() entry.lbl.TextColor3 = c end) end
-end
-end
-​local function start()
-if loopConn then return end
-loopConn = RunService.RenderStepped:Connect(function()
-local now = os.clock()
-if now - lastScan >= rate then
-lastScan = now
-local found = collectTargets()
-for model in pairs(items) do
-if not found[model] or not model.Parent then
-removeTarget(model)
-end
-end
-for model, name in pairs(found) do
-if not items[model] then
-addTarget(model, name)
-end
-end
-end
-​local root = getRoot()
-local show = namesEnabled()
-for model, entry in pairs(items) do
-if entry.bb then pcall(function() entry.bb.Enabled = show end) end
-if show and entry.anchor and entry.anchor.Parent and entry.lbl then
-pcall(function()
-local hum = model:FindFirstChildOfClass("Humanoid")
-local dist = root and math.floor((entry.anchor.Position - root.Position).Magnitude) or 0
-local hp = hum and (" | " .. math.floor(hum.Health) .. " HP") or ""
-entry.lbl.Text = ("%s [%dm]%s"):format(entry.title, dist, hp)
-end)
-end
-end
-end)
-end
-​local function stop()
-if loopConn then
-pcall(function() loopConn:Disconnect() end)
-loopConn = nil
-end
-for model in pairs(items) do
-removeTarget(model)
-end
-end
-​return { start = start, stop = stop, refreshNames = refreshNames, refreshColors = refreshColors }
-end
-​local playerESP = makeESP(function() return playerESPColor end, 0.25, function() return showPlayerNames end, function()
-local t = {}
+​local function UpdateESP()
+local myRoot = GetRootPart()
+local activeModels = {}
+​-- Player ESP
+if State.PlayerESP then
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer and plr.Character then
-t[plr.Character] = plr.DisplayName
-end
-end
-return t
-end)
-​local npcESP = makeESP(function() return Color3.fromRGB(255, 200, 60) end, 2, function() return showNPCNames end, function()
-local t = {}
-for _, d in ipairs(workspace:GetDescendants()) do
-if d:IsA("Humanoid") and d.Health > 0 then
-local m = d.Parent
-if m and m:IsA("Model") and m ~= getChar() and not Players:GetPlayerFromCharacter(m) then
-t[m] = m.Name
+local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+local root = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
+if hum and hum.Health > 0 and root then
+activeModels[plr.Character] = true
+EnsureESPForModel(plr.Character, plr.Name, State.ESPPlayerNames)
+if State.ESPPlayerNames and ESPVisuals[plr.Character] then
+local dist = myRoot and math.floor((myRoot.Position - root.Position).Magnitude) or 0
+local hp = math.floor(hum.Health)
+ESPVisuals[plr.Character].Label.Text = string.format("%s | %d HP | %dm", plr.Name, hp, dist)
 end
 end
 end
-return t
-end)
-​ESPTab:Section({ Title = "Players" })
-​ESPTab:Toggle({
+end
+end
+​-- NPC ESP
+if State.NPCESP then
+for _, obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("Model") and obj ~= GetCharacter() and obj.Parent ~= BotFolder then
+if not Players:GetPlayerFromCharacter(obj) then
+local hum = obj:FindFirstChildOfClass("Humanoid")
+local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Head")
+if hum and hum.Health > 0 and root then
+activeModels[obj] = true
+EnsureESPForModel(obj, obj.Name, State.ESPNPCNames)
+if State.ESPNPCNames and ESPVisuals[obj] then
+local dist = myRoot and math.floor((myRoot.Position - root.Position).Magnitude) or 0
+local hp = math.floor(hum.Health)
+ESPVisuals[obj].Label.Text = string.format("%s | %d HP | %dm", obj.Name, hp, dist)
+end
+end
+end
+end
+end
+end
+​for model in pairs(ESPVisuals) do
+if not activeModels[model] then
+RemoveESPForModel(model)
+end
+end
+​-- Hide Other Players
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= LocalPlayer and plr.Character then
+for _, part in ipairs(plr.Character:GetDescendants()) do
+if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+part.LocalTransparencyModifier = State.HideOtherPlayers and 1 or 0
+end
+end
+end
+end
+end
+​do
+local ESPSection = Tabs.ESP:Section({ Title = "ESP & Visibility", Opened = true })
+​ESPSection:Toggle({
 Title = "Player ESP",
-Value = false,
-Desc = "Displays AlwaysOnTop highlights on other players' characters and tracks players joining, leaving, or respawning; floating tags stay hidden unless ESP Players Name is enabled.",
-Callback = function(v)
-if v then playerESP.start() else playerESP.stop() end
-end
+Desc = "AlwaysOnTop highlights on other players.",
+Default = false,
+Callback = function(val)
+State.PlayerESP = val
+UpdateESP()
+end,
 })
-​ESPTab:Toggle({
+​ESPSection:Toggle({
 Title = "ESP Players Name",
-Value = false,
-Desc = "Toggles visibility of floating BillboardGui labels above highlighted players showing their display name, distance in studs, and current health (off by default).",
-Callback = function(v)
-showPlayerNames = v
-playerESP.refreshNames()
-end
+Desc = "Shows floating name, health, and distance tags above players (off by default).",
+Default = false,
+Callback = function(val)
+State.ESPPlayerNames = val
+UpdateESP()
+end,
 })
-​ESPTab:Colorpicker({
-Title = "Player ESP Color",
-Desc = "Changes the highlight fill and name label color used for Player ESP in real time.",
-Default = playerESPColor,
-Callback = function(color)
-if typeof(color) == "Color3" then
-playerESPColor = color
-playerESP.refreshColors()
-end
-end
-})
-​ESPTab:Section({ Title = "NPCs" })
-​ESPTab:Toggle({
+​ESPSection:Toggle({
 Title = "NPC ESP",
-Value = false,
-Desc = "Scans workspace models with living Humanoids that are not players or your own character and highlights them through walls; labels stay off unless ESP NPC Names is enabled.",
-Callback = function(v)
-if v then npcESP.start() else npcESP.stop() end
-end
+Desc = "Highlights live non-player Humanoid models in workspace.",
+Default = false,
+Callback = function(val)
+State.NPCESP = val
+UpdateESP()
+end,
 })
-​ESPTab:Toggle({
+​ESPSection:Toggle({
 Title = "ESP NPC Names",
-Value = false,
-Desc = "Toggles floating BillboardGui labels above detected NPCs displaying their model name, distance, and health when enabled (hidden by default).",
-Callback = function(v)
-showNPCNames = v
-npcESP.refreshNames()
-end
+Desc = "Shows floating name, health, and distance tags above NPCs (off by default).",
+Default = false,
+Callback = function(val)
+State.ESPNPCNames = val
+UpdateESP()
+end,
 })
-​-- Visual Tab
-local savedLighting = {
-Brightness = Lighting.Brightness,
-ClockTime = Lighting.ClockTime,
-FogEnd = Lighting.FogEnd,
-FogStart = Lighting.FogStart,
+​ESPSection:Colorpicker({
+Title = "ESP Color",
+Desc = "Color for ESP highlights and name tags.",
+Default = Color3.fromRGB(0, 200, 255),
+Callback = function(col)
+State.ESPColor = col
+UpdateESP()
+end,
+})
+​ESPSection:Toggle({
+Title = "Hide Other Players",
+Desc = "Sets LocalTransparencyModifier to 1 on other players locally.",
+Default = false,
+Callback = function(val)
+State.HideOtherPlayers = val
+UpdateESP()
+end,
+})
+end
+​--====================================================================
+-- 4. VISUAL TAB
+--====================================================================
+local SavedLighting = {
 Ambient = Lighting.Ambient,
 OutdoorAmbient = Lighting.OutdoorAmbient,
-GlobalShadows = Lighting.GlobalShadows
+GlobalShadows = Lighting.GlobalShadows,
+FogStart = Lighting.FogStart,
+FogEnd = Lighting.FogEnd,
 }
-​local fullbrightOn = false
-local noFogOn = false
-local shaderEffects = {}
-local skyBackup = nil
-local xrayBackup = {}
-local freecamSpeedVal = 60
-​local function applyVisuals()
-if fullbrightOn then
+local SavedAtmosphereDensity = {}
+local SavedPartMaterials = {} -- [part] = { Material, Reflectance, LocalTransparencyModifier }
+local DetachedSky = nil
+local ShaderInstances = {}
+local FreecamCFrame = nil
+local FreecamYaw, FreecamPitch = 0, 0
+​local function ApplyAntiLag(enabled)
 pcall(function()
-Lighting.Brightness = 2
-Lighting.ClockTime = 14
+settings().Rendering.QualityLevel = enabled and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
+end)
+Lighting.GlobalShadows = not enabled
+​for _, obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("BasePart") then
+if enabled then
+if not SavedPartMaterials[obj] then
+SavedPartMaterials[obj] = {
+Material = obj.Material,
+Reflectance = obj.Reflectance,
+Transparency = obj.LocalTransparencyModifier,
+}
+end
+obj.Material = Enum.Material.SmoothPlastic
+obj.Reflectance = 0
+elseif SavedPartMaterials[obj] then
+obj.Material = SavedPartMaterials[obj].Material
+obj.Reflectance = SavedPartMaterials[obj].Reflectance
+end
+elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Fire") or obj:IsA("Smoke") then
+if enabled then
+obj.Enabled = false
+end
+elseif obj:IsA("Decal") or obj:IsA("Texture") then
+obj.Transparency = enabled and 1 or 0
+end
+end
+end
+​local function ApplyNoFog(enabled)
+if enabled then
+Lighting.FogStart = 1e6
+Lighting.FogEnd = 1e6
+for _, obj in ipairs(Lighting:GetDescendants()) do
+if obj:IsA("Atmosphere") then
+if SavedAtmosphereDensity[obj] == nil then
+SavedAtmosphereDensity[obj] = obj.Density
+end
+obj.Density = 0
+end
+end
+else
+Lighting.FogStart = SavedLighting.FogStart
+Lighting.FogEnd = SavedLighting.FogEnd
+for atm, density in pairs(SavedAtmosphereDensity) do
+if atm and atm.Parent then
+atm.Density = density
+end
+end
+end
+end
+​local function ApplyFullbright(enabled)
+if enabled then
 Lighting.Ambient = Color3.new(1, 1, 1)
 Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
 Lighting.GlobalShadows = false
-end)
-end
-if noFogOn then
-pcall(function()
-Lighting.FogStart = 1e9
-Lighting.FogEnd = 1e9
-for _, c in ipairs(Lighting:GetChildren()) do
-if c:IsA("Atmosphere") then
-c.Density = 0
-end
-end
-end)
-end
-end
-​local function syncVisualLoop()
-if fullbrightOn or noFogOn then
-applyVisuals()
-setConn("visuals", RunService.RenderStepped, applyVisuals)
 else
-clearConn("visuals")
-pcall(function()
-for k, v in pairs(savedLighting) do
-Lighting[k] = v
-end
-end)
+Lighting.Ambient = SavedLighting.Ambient
+Lighting.OutdoorAmbient = SavedLighting.OutdoorAmbient
+Lighting.GlobalShadows = SavedLighting.GlobalShadows
 end
 end
-​VisualTab:Section({ Title = "Graphics" })
-​VisualTab:Toggle({
-Title = "Anti Lag",
-Value = false,
-Desc = "Lowers rendering quality when supported, turns off global shadows, converts workspace BaseParts to SmoothPlastic with zero reflectance, disables effects, and hides decals/textures.",
-Callback = function(v)
-if v then
-pcall(function()
-if type(settings) == "function" and settings().Rendering then
-settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-end
-Lighting.GlobalShadows = false
-for _, obj in ipairs(workspace:GetDescendants()) do
-if obj:IsA("BasePart") then
-obj.Material = Enum.Material.SmoothPlastic
-obj.Reflectance = 0
-elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") then
-obj.Enabled = false
-elseif obj:IsA("Decal") or obj:IsA("Texture") then
-obj.Transparency = 1
+​local function ApplyShaders(enabled)
+for _, inst in ipairs(ShaderInstances) do
+if inst and inst.Parent then
+inst:Destroy()
 end
 end
-end)
-notify("Visual", "Anti Lag enabled.", 3, "zap")
-else
-pcall(function()
-if type(settings) == "function" and settings().Rendering then
-settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
-end
-Lighting.GlobalShadows = savedLighting.GlobalShadows
-end)
-notify("Visual", "Anti Lag disabled.", 3, "zap")
-end
-end
-})
-​VisualTab:Toggle({
-Title = "No Fog",
-Value = false,
-Desc = "Pushes Lighting FogStart and FogEnd far out and sets Atmosphere density to 0 each RenderStepped frame so distant visibility isn't blocked by fog.",
-Callback = function(v)
-noFogOn = v
-syncVisualLoop()
-end
-})
-​VisualTab:Toggle({
-Title = "Fullbright",
-Value = false,
-Desc = "Keeps Lighting brightness at 2, ClockTime at 14, ambient and outdoor ambient white, and global shadows off while active, restoring saved lighting values when turned off.",
-Callback = function(v)
-fullbrightOn = v
-syncVisualLoop()
-end
-})
-​VisualTab:Toggle({
-Title = "Remove Skybox",
-Value = false,
-Desc = "Temporarily removes the active Sky instance from Lighting for a clean void backdrop and restores it when toggled off.",
-Callback = function(v)
-if v then
-local sky = Lighting:FindFirstChildOfClass("Sky")
-if sky then
-skyBackup = sky
-pcall(function() sky.Parent = nil end)
-end
-elseif skyBackup then
-pcall(function() skyBackup.Parent = Lighting end)
-skyBackup = nil
-end
-end
-})
-​VisualTab:Slider({
-Title = "Time of Day",
-Desc = "Sets Lighting.ClockTime anywhere from 0 (midnight) to 24 so you can inspect the map under custom daylight or night conditions.",
-Step = 0.5,
-Value = { Min = 0, Max = 24, Default = 14 },
-Callback = function(v)
-local n = tonumber(v)
-if n then
-pcall(function() Lighting.ClockTime = n end)
-end
-end
-})
-​VisualTab:Toggle({
-Title = "Shaders",
-Value = false,
-Desc = "Adds warm ColorCorrectionEffect, BloomEffect, and SunRaysEffect lighting post-effects when enabled, and cleans up all created shader instances when toggled off.",
-Callback = function(v)
-for _, eff in ipairs(shaderEffects) do
-pcall(function() eff:Destroy() end)
-end
-table.clear(shaderEffects)
-​if v then
-pcall(function()
+table.clear(ShaderInstances)
+​if enabled then
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Brightness = 0.04
-cc.Contrast = 0.18
-cc.Saturation = 0.25
-cc.TintColor = Color3.fromRGB(255, 248, 240)
+cc.Name = "WindUI_ColorCorrection"
+cc.Contrast = 0.15
+cc.Saturation = 0.15
 cc.Parent = Lighting
+table.insert(ShaderInstances, cc)
 ​local bloom = Instance.new("BloomEffect")
+bloom.Name = "WindUI_Bloom"
 bloom.Intensity = 0.45
 bloom.Size = 24
 bloom.Threshold = 1.1
 bloom.Parent = Lighting
+table.insert(ShaderInstances, bloom)
 ​local sun = Instance.new("SunRaysEffect")
-sun.Intensity = 0.15
-sun.Spread = 0.6
+sun.Name = "WindUI_SunRays"
+sun.Intensity = 0.08
+sun.Spread = 0.65
 sun.Parent = Lighting
-​table.insert(shaderEffects, cc)
-table.insert(shaderEffects, bloom)
-table.insert(shaderEffects, sun)
-end)
-notify("Visual", "Shaders enabled.", 3, "sparkles")
-else
-notify("Visual", "Shaders disabled.", 3, "sparkles")
+table.insert(ShaderInstances, sun)
 end
 end
-})
-​VisualTab:Section({ Title = "World & Camera" })
-​VisualTab:Toggle({
-Title = "X-Ray World",
-Value = false,
-Desc = "Sets LocalTransparencyModifier to 0.55 on surrounding world parts so you can see hidden rooms, tunnels, and items through walls.",
-Callback = function(v)
-if v then
-table.clear(xrayBackup)
-local char = getChar()
+​local function ApplyXRay(enabled)
 for _, obj in ipairs(workspace:GetDescendants()) do
-if obj:IsA("BasePart") and (not char or not obj:IsDescendantOf(char)) then
-xrayBackup[obj] = obj.LocalTransparencyModifier
-pcall(function() obj.LocalTransparencyModifier = 0.55 end)
+if obj:IsA("BasePart") and not obj:IsDescendantOf(GetCharacter() or workspace) then
+local parentModel = obj:FindFirstAncestorOfClass("Model")
+local isChar = parentModel and (Players:GetPlayerFromCharacter(parentModel) ~= nil or parentModel:FindFirstChildOfClass("Humanoid") ~= nil)
+if not isChar and obj.Name ~= "Baseplate" then
+obj.LocalTransparencyModifier = enabled and 0.6 or 0
+end
+end
+end
+end
+​local function ApplyRemoveSkybox(enabled)
+if enabled then
+for _, child in ipairs(Lighting:GetChildren()) do
+if child:IsA("Sky") then
+DetachedSky = child
+child.Parent = nil
+break
 end
 end
 else
-for obj, orig in pairs(xrayBackup) do
-if obj and obj.Parent then
-pcall(function() obj.LocalTransparencyModifier = orig end)
-end
-end
-table.clear(xrayBackup)
-end
-end
-})
-​VisualTab:Toggle({
-Title = "Hide Other Players",
-Value = false,
-Desc = "Makes other players' character parts locally invisible each RenderStepped frame to reduce visual clutter and boost FPS in crowded servers.",
-Callback = function(v)
-if v then
-setConn("hide_others", RunService.RenderStepped, function()
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and plr.Character then
-for _, part in ipairs(plr.Character:GetDescendants()) do
-if part:IsA("BasePart") then
-pcall(function() part.LocalTransparencyModifier = 1 end)
+if DetachedSky then
+DetachedSky.Parent = Lighting
+DetachedSky = nil
 end
 end
 end
-end
-end)
-else
-clearConn("hide_others")
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and plr.Character then
-for _, part in ipairs(plr.Character:GetDescendants()) do
-if part:IsA("BasePart") then
-pcall(function() part.LocalTransparencyModifier = 0 end)
-end
-end
-end
-end
-end
-end
-})
-​VisualTab:Slider({
-Title = "Field of View",
-Desc = "Adjusts the current camera's FieldOfView between 30 and 120 degrees to narrow in on distant targets or widen your peripheral view.",
-Step = 1,
-Value = { Min = 30, Max = 120, Default = 70 },
-Callback = function(v)
-local n = tonumber(v)
-if n and workspace.CurrentCamera then
-pcall(function() workspace.CurrentCamera.FieldOfView = n end)
-end
-end
-})
-​VisualTab:Slider({
-Title = "Max Zoom Distance",
-Desc = "Sets LocalPlayer.CameraMaxZoomDistance between 10 and 500 studs so you can zoom your third-person camera much farther out.",
-Step = 5,
-Value = { Min = 10, Max = 500, Default = 128 },
-Callback = function(v)
-local n = tonumber(v)
-if n and LocalPlayer then
-pcall(function() LocalPlayer.CameraMaxZoomDistance = n end)
-end
-end
-})
-​local savedCamType, savedCamSubj
-local function stopFreecam()
-clearConn("freecam_move")
-clearConn("freecam_rot")
-local cam = workspace.CurrentCamera
-if cam then
-pcall(function()
-cam.CameraType = savedCamType or Enum.CameraType.Custom
-cam.CameraSubject = savedCamSubj or getHum()
-end)
-end
-end
-​VisualTab:Slider({
-Title = "Freecam Speed",
-Desc = "Controls how fast the detached Freecam moves (10 to 300) when flying around the map; hold LeftShift for a 3x speed boost.",
-Step = 5,
-Value = { Min = 10, Max = 300, Default = 60 },
-Callback = function(v)
-freecamSpeedVal = tonumber(v) or freecamSpeedVal
-end
-})
-​VisualTab:Toggle({
-Title = "Freecam",
-Value = false,
-Desc = "Detaches the camera from your character so you can fly freely using WASD, Space/LeftControl, mouse look, and LeftShift boost.",
-Callback = function(v)
-if not v then
-stopFreecam()
+​local function SetFreecam(enabled)
+State.FreecamEnabled = enabled
+if not Camera then
 return
 end
-local cam = workspace.CurrentCamera
-if not cam then return end
-savedCamType = cam.CameraType
-savedCamSubj = cam.CameraSubject
-local rot = cam.CFrame
-pcall(function() cam.CameraType = Enum.CameraType.Scriptable end)
-​setConn("freecam_rot", UserInputService.InputChanged, function(input)
-if input.UserInputType == Enum.UserInputType.MouseMovement and not isTyping() then
-rot = rot * CFrame.Angles(0, -input.Delta.X * 0.0035, 0) * CFrame.Angles(-input.Delta.Y * 0.0035, 0, 0)
+if enabled then
+FreecamCFrame = Camera.CFrame
+local _, y, x = FreecamCFrame:ToEulerAnglesYXZ()
+FreecamYaw, FreecamPitch = y, x
+Camera.CameraType = Enum.CameraType.Scriptable
+SetCharacterAnchored(true)
+else
+Camera.CameraType = Enum.CameraType.Custom
+local hum = GetHumanoid()
+if hum then
+Camera.CameraSubject = hum
 end
-end)
-​setConn("freecam_move", RunService.RenderStepped, function(dt)
-local dir = Vector3.zero
-if not isTyping() then
-if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += rot.LookVector end
-if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= rot.LookVector end
-if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += rot.RightVector end
-if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= rot.RightVector end
-if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
-if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
+if not State.Anchored then
+SetCharacterAnchored(false)
 end
-local boost = (not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)) and 3 or 1
-rot = rot + dir * freecamSpeedVal * boost * dt
-pcall(function() cam.CFrame = rot end)
-end)
 end
+end
+​do
+local WorldSection = Tabs.Visual:Section({ Title = "World & Lighting", Opened = true })
+​WorldSection:Toggle({
+Title = "Anti Lag",
+Desc = "Lowers quality, disables shadows, simplifies parts, and hides effects/decals.",
+Default = false,
+Callback = function(val)
+State.AntiLag = val
+ApplyAntiLag(val)
+end,
 })
-​-- Bots Tab
-local botFolder = Instance.new("Folder")
-botFolder.Name = "BoostHubBots"
-botFolder.Parent = workspace
-​local npcMap = {}
-local targetMap = {}
-local selectedNPC = ""
-local selectedTarget = ""
-local selectedBotTask = "Follow Me"
-local botSpeedVal = 24
-local bots = {}
-local morphClone
-local origParts = {}
-​local function getNPCs()
+​WorldSection:Toggle({
+Title = "No Fog",
+Desc = "Pushes fog distances far out and zeroes Atmosphere density.",
+Default = false,
+Callback = function(val)
+State.NoFog = val
+ApplyNoFog(val)
+end,
+})
+​WorldSection:Toggle({
+Title = "Fullbright",
+Desc = "Brightens ambient/outdoor lighting and disables shadows while enabled.",
+Default = false,
+Callback = function(val)
+State.Fullbright = val
+ApplyFullbright(val)
+end,
+})
+​WorldSection:Toggle({
+Title = "Shaders",
+Desc = "Adds ColorCorrectionEffect, BloomEffect, and SunRaysEffect.",
+Default = false,
+Callback = function(val)
+State.Shaders = val
+ApplyShaders(val)
+end,
+})
+​WorldSection:Toggle({
+Title = "X-Ray World",
+Desc = "Makes map BaseParts semi-transparent locally.",
+Default = false,
+Callback = function(val)
+State.XRayWorld = val
+ApplyXRay(val)
+end,
+})
+​WorldSection:Toggle({
+Title = "Remove Skybox",
+Desc = "Temporarily detaches active Sky from Lighting and restores when off.",
+Default = false,
+Callback = function(val)
+State.RemoveSkybox = val
+ApplyRemoveSkybox(val)
+end,
+})
+​WorldSection:Slider({
+Title = "Time of Day",
+Desc = "Adjusts Lighting.ClockTime (0 - 24).",
+Min = 0,
+Max = 24,
+Default = Lighting.ClockTime,
+Callback = function(val)
+State.ClockTime = val
+Lighting.ClockTime = val
+end,
+})
+​local CamSection = Tabs.Visual:Section({ Title = "Camera & Freecam", Opened = false })
+​CamSection:Slider({
+Title = "Field of View",
+Desc = "Adjusts camera FieldOfView.",
+Min = 30,
+Max = 120,
+Default = Camera and Camera.FieldOfView or 70,
+Callback = function(val)
+State.FOV = val
+if Camera then
+Camera.FieldOfView = val
+end
+end,
+})
+​CamSection:Slider({
+Title = "Max Zoom Distance",
+Desc = "Adjusts CameraMaxZoomDistance.",
+Min = 10,
+Max = 1000,
+Default = math.clamp(LocalPlayer.CameraMaxZoomDistance, 10, 1000),
+Callback = function(val)
+State.MaxZoom = val
+LocalPlayer.CameraMaxZoomDistance = val
+end,
+})
+​CamSection:Toggle({
+Title = "Freecam",
+Desc = "Detaches camera into free-roam (WASD, Space/LeftControl, LeftShift boost).",
+Default = false,
+Callback = function(val)
+SetFreecam(val)
+end,
+})
+​CamSection:Slider({
+Title = "Freecam Speed",
+Desc = "Movement speed for Freecam.",
+Min = 10,
+Max = 250,
+Default = 50,
+Callback = function(val)
+State.FreecamSpeed = val
+end,
+})
+end
+​--====================================================================
+-- 5. BOTS TAB
+--====================================================================
+local MorphRig = nil
+local SpawnedBots = {}
+​local function GetLiveNPCs()
+local npcs = {}
+for _, obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("Model") and obj ~= GetCharacter() and obj.Parent ~= BotFolder then
+if not Players:GetPlayerFromCharacter(obj) then
+local hum = obj:FindFirstChildOfClass("Humanoid")
+local root = obj:FindFirstChild("HumanoidRootPart")
+if hum and hum.Health > 0 and root then
+table.insert(npcs, obj)
+end
+end
+end
+end
+return npcs
+end
+​local function GetNPCNames()
 local names = {}
-table.clear(npcMap)
-for _, d in ipairs(workspace:GetDescendants()) do
-if d:IsA("Humanoid") and d.Health > 0 then
-local m = d.Parent
-if m and m:IsA("Model") and m ~= getChar() and m ~= morphClone and not m:IsDescendantOf(botFolder) and not Players:GetPlayerFromCharacter(m) then
-local label = ("%s [%d]"):format(m.Name, #names + 1)
-npcMap[label] = m
-table.insert(names, label)
-end
-end
+for _, npc in ipairs(GetLiveNPCs()) do
+table.insert(names, npc.Name)
 end
 return names
 end
-​local function getTargets()
-local names = {}
-table.clear(targetMap)
+​local function FindNPCByName(name)
+if not name or name == "" then
+return nil
+end
+for _, npc in ipairs(GetLiveNPCs()) do
+if npc.Name == name then
+return npc
+end
+end
+return nil
+end
+​local function GetTemplateCandidates()
+local list = {}
 for _, plr in ipairs(Players:GetPlayers()) do
-if plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
-local label = "[Player] " .. plr.Name
-targetMap[label] = plr.Character
-table.insert(names, label)
+if plr.Character then
+table.insert(list, plr.Name)
 end
 end
-for _, d in ipairs(workspace:GetDescendants()) do
-if d:IsA("Humanoid") and d.Health > 0 then
-local m = d.Parent
-if m and m:IsA("Model") and m ~= getChar() and m ~= morphClone and not m:IsDescendantOf(botFolder) and not Players:GetPlayerFromCharacter(m) then
-local label = ("[NPC] %s [%d]"):format(m.Name, #names + 1)
-targetMap[label] = m
-table.insert(names, label)
+for _, npc in ipairs(GetLiveNPCs()) do
+table.insert(list, npc.Name)
+end
+return list
+end
+​local function FindTemplateModel(name)
+local plr = Players:FindFirstChild(name)
+if plr and plr.Character then
+return plr.Character
+end
+return FindNPCByName(name)
+end
+​local function CloneRigWithoutScripts(sourceModel, targetCFrame, nonColliding)
+if not sourceModel then
+return nil
+end
+sourceModel.Archivable = true
+local clone = sourceModel:Clone()
+sourceModel.Archivable = false
+​for _, desc in ipairs(clone:GetDescendants()) do
+if desc:IsA("Script") or desc:IsA("LocalScript") then
+desc:Destroy()
+elseif desc:IsA("BasePart") and nonColliding then
+desc.CanCollide = false
+desc.Anchored = false
 end
 end
-end
-return names
-end
-​local function cloneRig(src, newName)
-local ok, clone = pcall(function()
-src.Archivable = true
-local c = src:Clone()
-src.Archivable = false
-return c
-end)
-if not ok or not clone then return nil end
-clone.Name = newName
-for _, d in ipairs(clone:GetDescendants()) do
-if d:IsA("Script") or d:IsA("LocalScript") then
-pcall(function() d:Destroy() end)
-elseif d:IsA("BasePart") then
-pcall(function() d.Anchored = false end)
-end
+​local root = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
+if root and targetCFrame then
+clone:PivotTo(targetCFrame)
 end
 return clone
 end
-​local function setSelfVisible(visible)
-local char = getChar()
-if not char then return end
-if not visible then
-table.clear(origParts)
-for _, d in ipairs(char:GetDescendants()) do
-pcall(function()
-if d:IsA("BasePart") then
-origParts[d] = { d.Transparency, d.CanCollide }
-d.Transparency = 1
-d.CanCollide = false
-elseif d:IsA("Decal") or d:IsA("Texture") then
-origParts[d] = { d.Transparency }
-d.Transparency = 1
-elseif d:IsA("BillboardGui") or d:IsA("SurfaceGui") then
-origParts[d] = { d.Enabled }
-d.Enabled = false
+​local function CleanupMorphRig()
+if MorphRig then
+MorphRig:Destroy()
+MorphRig = nil
 end
-end)
+SetCharacterGhost(State.Ghost)
+end
+​local function SetBecomeNPC(enabled)
+State.BecomeNPC = enabled
+if enabled then
+CleanupMorphRig()
+local template = FindTemplateModel(State.SelectedTemplateName) or GetCharacter()
+local myRoot = GetRootPart()
+if not template or not myRoot then
+return
+end
+​MorphRig = CloneRigWithoutScripts(template, myRoot.CFrame, true)
+if MorphRig then
+MorphRig.Name = "WindUI_MorphRig"
+MorphRig.Parent = BotFolder
+local char = GetCharacter()
+if char then
+for _, part in ipairs(char:GetDescendants()) do
+if part:IsA("BasePart") then
+part.LocalTransparencyModifier = 1
+end
+end
+end
 end
 else
-for obj, data in pairs(origParts) do
-if obj and obj.Parent then
-pcall(function()
-if obj:IsA("BasePart") then
-obj.Transparency = data[1]
-obj.CanCollide = data[2]
-elseif obj:IsA("Decal") or obj:IsA("Texture") then
-obj.Transparency = data[1]
-elseif obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") then
-obj.Enabled = data[1]
-end
-end)
+CleanupMorphRig()
 end
 end
-table.clear(origParts)
-end
-end
-​local function unmorph()
-clearConn("morph_loop")
-if morphClone then
-pcall(function() morphClone:Destroy() end)
-morphClone = nil
-end
-setSelfVisible(true)
-local hum = getHum()
-if hum and workspace.CurrentCamera then
-pcall(function() workspace.CurrentCamera.CameraSubject = hum end)
-end
-end
-​BotsTab:Section({ Title = "Control & View" })
-​local npcDD = BotsTab:Dropdown({
+​do
+local ControlSection = Tabs.Bots:Section({ Title = "NPC Control & Viewing", Opened = true })
+​local npcDropdown = ControlSection:Dropdown({
 Title = "Select NPC",
-Desc = "Chooses from detected live NPC models in the workspace (refreshed automatically every 10 seconds) for Control NPC and View NPC.",
-Values = { "None" },
-Value = "None",
-Multi = false,
-AllowNone = true,
-Callback = function(v)
-selectedNPC = type(v) == "table" and v[1] or tostring(v or "")
-end
+Values = GetNPCNames(),
+Default = "",
+Callback = function(val)
+State.SelectedNPCName = val or ""
+end,
 })
-​local controllingNPC = false
-local viewingNPC = false
-​local function stopControlNPC()
-controllingNPC = false
-clearConn("control_npc")
-if not viewingNPC then
-local hum = getHum()
-if hum and workspace.CurrentCamera then
-pcall(function() workspace.CurrentCamera.CameraSubject = hum end)
+​ControlSection:Button({
+Title = "Refresh NPC List",
+Desc = "Scans workspace for live NPC models.",
+Callback = function()
+local names = GetNPCNames()
+pcall(function()
+npcDropdown:Refresh(names, names[1] or "")
+end)
+if names[1] and State.SelectedNPCName == "" then
+State.SelectedNPCName = names[1]
 end
-end
-end
-​BotsTab:Toggle({
+Notify("Bots", "Found " .. tostring(#names) .. " live NPC(s).", 2.5)
+end,
+})
+​ControlSection:Toggle({
 Title = "Control NPC",
-Value = false,
-Desc = "Points your camera at the selected NPC and steers its Humanoid using your own MoveDirection and Spacebar jump input until toggled off or the NPC leaves/dies.",
-Callback = function(v)
-if not v then
-stopControlNPC()
-return
-end
-local model = npcMap[selectedNPC]
-local hum = model and model:FindFirstChildOfClass("Humanoid")
-local root = model and (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart)
-if not (model and hum and root) then
-notify("Control NPC", "Select a valid NPC first.", 3, "alert-triangle")
-return
-end
-controllingNPC = true
-if workspace.CurrentCamera then
-pcall(function() workspace.CurrentCamera.CameraSubject = hum end)
-end
-setConn("control_npc", RunService.RenderStepped, function()
-if not controllingNPC or not model.Parent or hum.Health <= 0 then
-stopControlNPC()
-return
-end
-local myHum = getHum()
-local dir = myHum and myHum.MoveDirection or Vector3.zero
-pcall(function() hum.WalkSpeed = math.max(botSpeedVal, 16) end)
-if dir.Magnitude > 0.05 then
-pcall(function() hum:MoveTo(root.Position + dir.Unit * 6) end)
-local flat = Vector3.new(dir.X, 0, dir.Z)
-if flat.Magnitude > 0.01 then
-pcall(function() root.CFrame = CFrame.lookAt(root.Position, root.Position + flat) end)
-end
-else
-pcall(function() hum:MoveTo(root.Position) end)
-end
-if not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-pcall(function() hum.Jump = true end)
-end
-end)
-end
+Desc = "Steers selected NPC using movement input and jump while aiming camera.",
+Default = false,
+Callback = function(val)
+State.ControlNPC = val
+end,
 })
-​BotsTab:Toggle({
+​ControlSection:Toggle({
 Title = "View NPC",
-Value = false,
-Desc = "Attaches your camera subject to the selected NPC's Humanoid to watch it freely, and restores your character camera when turned off.",
-Callback = function(v)
-viewingNPC = v
-if not workspace.CurrentCamera then return end
-if v then
-local model = npcMap[selectedNPC]
-local hum = model and model:FindFirstChildOfClass("Humanoid")
-if hum then
-pcall(function() workspace.CurrentCamera.CameraSubject = hum end)
+Desc = "Switches camera subject to selected NPC's Humanoid.",
+Default = false,
+Callback = function(val)
+State.ViewNPC = val
+if val then
+local npc = FindNPCByName(State.SelectedNPCName)
+local hum = npc and npc:FindFirstChildOfClass("Humanoid")
+if hum and Camera then
+Camera.CameraSubject = hum
 else
-viewingNPC = false
-notify("View NPC", "NPC not found.", 3, "alert-triangle")
+Notify("View NPC", "Selected NPC not found.", 3)
 end
-elseif not controllingNPC then
-local hum = getHum()
-if hum then pcall(function() workspace.CurrentCamera.CameraSubject = hum end) end
+else
+local myHum = GetHumanoid()
+if myHum and Camera then
+Camera.CameraSubject = myHum
 end
 end
+end,
 })
-​BotsTab:Section({ Title = "Spawn & Become" })
-​local targetDD = BotsTab:Dropdown({
+​local SpawnerSection = Tabs.Bots:Section({ Title = "Spawning, Tasks & Morphing", Opened = false })
+​local templateDropdown = SpawnerSection:Dropdown({
 Title = "Select Player or NPC",
-Desc = "Picks a player or live NPC character from the auto-refreshed list to use as the source rig for Spawn As NPC or Become NPC.",
-Values = { "None" },
-Value = "None",
-Multi = false,
-AllowNone = true,
-Callback = function(v)
-selectedTarget = type(v) == "table" and v[1] or tostring(v or "")
-end
+Values = GetTemplateCandidates(),
+Default = LocalPlayer.Name,
+Callback = function(val)
+State.SelectedTemplateName = val or ""
+end,
 })
-​BotsTab:Button({
-Title = "Spawn As NPC",
-Desc = "Clones the selected player or NPC character without scripts into BoostHubBots near your position using the current Bot Speed so you can assign it tasks.",
+​SpawnerSection:Button({
+Title = "Refresh Templates",
+Desc = "Updates player and NPC template list.",
 Callback = function()
-local src = targetMap[selectedTarget]
-if not src then
-notify("Spawn As NPC", "Select a player or NPC first.", 3, "alert-triangle")
-return
-end
-local clone = cloneRig(src, src.Name .. "_Bot")
-if not clone then
-notify("Spawn As NPC", "Failed to spawn bot.", 3, "alert-triangle")
-return
-end
-clone.Parent = botFolder
-local hum = clone:FindFirstChildOfClass("Humanoid")
-local root = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
-local myRoot = getRoot()
-if hum then pcall(function() hum.WalkSpeed = botSpeedVal end) end
-local cf = myRoot and (myRoot.CFrame * CFrame.new(math.random(-5, 5), 0, -5)) or CFrame.new(0, 5, 0)
+local list = GetTemplateCandidates()
 pcall(function()
-if root then root.CFrame = cf else clone:PivotTo(cf) end
+templateDropdown:Refresh(list, list[1] or "")
 end)
-table.insert(bots, {
-model = clone,
-hum = hum,
-root = root,
-task = "Idle",
-angle = #bots + 1,
-dest = cf.Position + Vector3.new(math.random(-30, 30), 0, math.random(-30, 30))
+end,
 })
-notify("Spawn As NPC", "Spawned " .. clone.Name, 3, "bot")
-end
-})
-​BotsTab:Dropdown({
-Title = "Bot Tasks",
-Desc = "Selects the behavior mode—Follow Me around you, Orbit Others in a circle, or Just Travel to roaming points—for spawned bots when Run Bot Task is pressed.",
-Values = { "Follow Me", "Orbit Others", "Just Travel" },
-Value = "Follow Me",
-Multi = false,
-AllowNone = false,
-Callback = function(v)
-selectedBotTask = type(v) == "table" and v[1] or tostring(v or "Follow Me")
-end
-})
-​BotsTab:Button({
-Title = "Run Bot Task",
-Desc = "Applies the chosen Bot Tasks behavior and current Bot Speed to all active spawned bots in BoostHubBots and cleans up any removed bot entries.",
-Callback = function()
-local count = 0
-for i = #bots, 1, -1 do
-local b = bots[i]
-if b.model and b.model.Parent then
-b.task = selectedBotTask
-if b.hum then pcall(function() b.hum.WalkSpeed = botSpeedVal end) end
-if selectedBotTask == "Just Travel" and b.root then
-b.dest = b.root.Position + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
-end
-count += 1
-else
-table.remove(bots, i)
-end
-end
-notify("Bot Tasks", ("Updated %d bot(s) to %s."):format(count, selectedBotTask), 3, "bot")
-end
-})
-​BotsTab:Toggle({
-Title = "Become NPC",
-Value = false,
-Desc = "Hides your own character parts and decals while cloning the selected target into a non-colliding morph rig that follows your CFrame, speed, and jumps until toggled off.",
-Callback = function(v)
-if not v then
-unmorph()
-return
-end
-local src = targetMap[selectedTarget]
-local myRoot = getRoot()
-if not (src and myRoot) then
-notify("Become NPC", "Select a player or NPC first.", 3, "alert-triangle")
-return
-end
-unmorph()
-local clone = cloneRig(src, LocalPlayer.Name .. "_Morph")
-if not clone then
-notify("Become NPC", "Failed to morph.", 3, "alert-triangle")
-return
-end
-for _, p in ipairs(clone:GetDescendants()) do
-if p:IsA("BasePart") then
-pcall(function() p.CanCollide = false p.Anchored = false end)
-end
-end
-clone.Parent = botFolder
-morphClone = clone
-setSelfVisible(false)
-​local fRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
-local fHum = clone:FindFirstChildOfClass("Humanoid")
-setConn("morph_loop", RunService.RenderStepped, function()
-local r = getRoot()
-if not (r and clone.Parent) then
-unmorph()
-return
-end
-if fRoot then pcall(function() fRoot.CFrame = r.CFrame end) end
-if fHum then
-local h = getHum()
-if h then
-pcall(function()
-fHum.WalkSpeed = h.WalkSpeed
-if h:GetState() == Enum.HumanoidStateType.Jumping then
-fHum.Jump = true
-end
-end)
-end
-end
-end)
-end
-})
-​BotsTab:Slider({
+​SpawnerSection:Slider({
 Title = "Bot Speed",
-Desc = "Sets the movement speed between 8 and 200 used for spawned bots and applied during NPC control.",
-Step = 1,
-Value = { Min = 8, Max = 200, Default = 24 },
-Callback = function(v)
-botSpeedVal = tonumber(v) or botSpeedVal
+Desc = "Movement speed for spawned bots and NPC control.",
+Min = 8,
+Max = 150,
+Default = 20,
+Callback = function(val)
+State.BotSpeed = val
+for _, bot in ipairs(SpawnedBots) do
+local hum = bot and bot:FindFirstChildOfClass("Humanoid")
+if hum then
+hum.WalkSpeed = val
 end
+end
+end,
 })
-​setConn("bots_loop", RunService.Heartbeat, function(dt)
-local myRoot = getRoot()
-for i = #bots, 1, -1 do
-local b = bots[i]
-if not (b.model and b.model.Parent and b.hum and b.root and b.hum.Health > 0) then
-table.remove(bots, i)
-else
-pcall(function() b.hum.WalkSpeed = botSpeedVal end)
-if b.task == "Follow Me" and myRoot then
-local off = Vector3.new(math.cos(b.angle) * 5, 0, math.sin(b.angle) * 5)
-pcall(function() b.hum:MoveTo(myRoot.Position + off) end)
-elseif b.task == "Orbit Others" then
-local center
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and plr.Character then
-local pRoot = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart
-if pRoot then center = pRoot.Position break end
-end
-end
-center = center or (myRoot and myRoot.Position)
-if center then
-b.angle += dt * 1.5
-local pos = center + Vector3.new(math.cos(b.angle) * 8, 0, math.sin(b.angle) * 8)
-pcall(function() b.hum:MoveTo(pos) end)
-end
-elseif b.task == "Just Travel" then
-if (b.root.Position - b.dest).Magnitude < 6 then
-b.dest = b.root.Position + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
-end
-pcall(function() b.hum:MoveTo(b.dest) end)
-end
-end
-end
-end)
-​task.spawn(function()
-while Window do
-local npcs = getNPCs()
-if #npcs == 0 then npcs = { "None" } end
-if not table.find(npcs, selectedNPC) then selectedNPC = npcs[1] end
-pcall(function()
-if npcDD.Refresh then
-npcDD:Refresh(npcs)
-elseif npcDD.SetValues then
-npcDD:SetValues(npcs)
-end
-if npcDD.Select then
-npcDD:Select(selectedNPC)
-elseif npcDD.Set then
-npcDD:Set(selectedNPC)
-end
-end)
-​local targets = getTargets()
-if #targets == 0 then targets = { "None" } end
-if not table.find(targets, selectedTarget) then selectedTarget = targets[1] end
-pcall(function()
-if targetDD.Refresh then
-targetDD:Refresh(targets)
-elseif targetDD.SetValues then
-targetDD:SetValues(targets)
-end
-if targetDD.Select then
-targetDD:Select(selectedTarget)
-elseif targetDD.Set then
-targetDD:Set(selectedTarget)
-end
-end)
-​task.wait(10)
-end
-end)
-​-- Fun Tab
-local auraColor = Color3.fromRGB(0, 170, 255)
-local trailColor = Color3.fromRGB(0, 170, 255)
-local particleEmitters = {}
-local trailInstances = {}
-local auraLight = nil
-local musicSound = nil
-local musicIdInput = ""
-local musicVolumeVal = 0.5
-​local particlePresets = {
-Fire = { Texture = "rbxassetid://258128096", Color = Color3.fromRGB(255, 120, 20), Size = 2.2, Rate = 45 },
-Sparkles = { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = Color3.fromRGB(255, 255, 255), Size = 0.6, Rate = 60 },
-Smoke = { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = Color3.fromRGB(180, 180, 180), Size = 3, Rate = 25 },
-Hearts = { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = Color3.fromRGB(255, 90, 160), Size = 1.2, Rate = 25 }
-}
-​local function clearFootParticles()
-for _, em in ipairs(particleEmitters) do
-pcall(function() em:Destroy() end)
-end
-table.clear(particleEmitters)
-end
-​local function clearMotionTrail()
-for _, inst in ipairs(trailInstances) do
-pcall(function() inst:Destroy() end)
-end
-table.clear(trailInstances)
-end
-​local function clearAura()
-if auraLight then
-pcall(function() auraLight:Destroy() end)
-auraLight = nil
-end
-end
-​local function stopCustomMusic()
-if musicSound then
-pcall(function()
-musicSound:Stop()
-musicSound:Destroy()
-end)
-musicSound = nil
-end
-end
-​local function playCharacterEmote(emoteName)
-local char = getChar()
-local animate = char and char:FindFirstChild("Animate")
-local playBindable = animate and animate:FindFirstChild("PlayEmote")
-if playBindable and playBindable:IsA("BindableFunction") then
-pcall(function() playBindable:Invoke(emoteName) end)
-else
-notify("Emotes", "Default Animate PlayEmote is unavailable on this avatar.", 3, "alert-triangle")
-end
-end
-​FunTab:Section({ Title = "Cosmetics & Effects" })
-​FunTab:Toggle({
-Title = "Rainbow Character",
-Value = false,
-Desc = "Smoothly cycles HSV colors across your character's BodyColors each RenderStepped frame for a continuous rainbow skin effect.",
-Callback = function(v)
-if v then
-setConn("rainbow_char", RunService.RenderStepped, function()
-local char = getChar()
-if not char then return end
-local bc = char:FindFirstChild("Body Colors") or char:FindFirstChildOfClass("BodyColors")
-if not bc then return end
-local col = Color3.fromHSV((tick() * 0.35) % 1, 0.85, 1)
-for _, prop in ipairs({ "HeadColor3", "TorsoColor3", "LeftArmColor3", "RightArmColor3", "LeftLegColor3", "RightLegColor3" }) do
-pcall(function() bc[prop] = col end)
-end
-end)
-else
-clearConn("rainbow_char")
-end
-end
-})
-​FunTab:Dropdown({
-Title = "Foot Particles",
-Desc = "Attaches custom ParticleEmitters (Fire, Sparkles, Smoke, or Hearts) to both feet or legs of your character, or selects None to remove them.",
-Values = { "None", "Fire", "Sparkles", "Smoke", "Hearts" },
-Value = "None",
-Multi = false,
-AllowNone = false,
-Callback = function(v)
-local choice = type(v) == "table" and v[1] or tostring(v or "None")
-clearFootParticles()
-if choice == "None" then return end
-local preset = particlePresets[choice]
-local char = getChar()
-local hum = getHum()
-if not (preset and char and hum) then return end
-local feet = hum.RigType == Enum.HumanoidRigType.R6
-and { char:FindFirstChild("Left Leg"), char:FindFirstChild("Right Leg") }
-or { char:FindFirstChild("LeftFoot"), char:FindFirstChild("RightFoot") }
-for _, foot in ipairs(feet) do
-if foot then
-pcall(function()
-local em = Instance.new("ParticleEmitter")
-em.Name = "BoostHubFootParticles"
-em.Texture = preset.Texture
-em.Color = ColorSequence.new(preset.Color)
-em.Size = NumberSequence.new(preset.Size)
-em.Transparency = NumberSequence.new({
-NumberSequenceKeypoint.new(0, 0.2),
-NumberSequenceKeypoint.new(1, 1)
-})
-em.Lifetime = NumberRange.new(0.4, 0.9)
-em.Rate = preset.Rate
-em.Speed = NumberRange.new(1, 3)
-em.SpreadAngle = Vector2.new(180, 180)
-em.Parent = foot
-table.insert(particleEmitters, em)
-end)
-end
-end
-end
-})
-​FunTab:Toggle({
-Title = "Motion Trail",
-Value = false,
-Desc = "Attaches a glowing ribbon Trail to your character's root part that leaves a colored streak behind you as you move or fly.",
-Callback = function(v)
-clearMotionTrail()
-if not v then return end
-local root = getRoot()
-if not root then return end
-pcall(function()
-local a0 = Instance.new("Attachment")
-a0.Position = Vector3.new(1.2, 0, 0)
-a0.Parent = root
-local a1 = Instance.new("Attachment")
-a1.Position = Vector3.new(-1.2, 0, 0)
-a1.Parent = root
-local tr = Instance.new("Trail")
-tr.Attachment0 = a0
-tr.Attachment1 = a1
-tr.Lifetime = 0.45
-tr.MinLength = 0
-tr.Color = ColorSequence.new(trailColor)
-tr.Transparency = NumberSequence.new({
-NumberSequenceKeypoint.new(0, 0.25),
-NumberSequenceKeypoint.new(1, 1)
-})
-tr.Parent = root
-table.insert(trailInstances, tr)
-table.insert(trailInstances, a0)
-table.insert(trailInstances, a1)
-end)
-end
-})
-​FunTab:Colorpicker({
-Title = "Trail Color",
-Desc = "Sets the ribbon color used when Motion Trail is enabled.",
-Default = trailColor,
-Callback = function(color)
-if typeof(color) == "Color3" then
-trailColor = color
-for _, inst in ipairs(trailInstances) do
-if inst:IsA("Trail") then
-pcall(function() inst.Color = ColorSequence.new(color) end)
-end
-end
-end
-end
-})
-​FunTab:Toggle({
-Title = "Neon Aura",
-Value = false,
-Desc = "Creates a bright PointLight attached to your character root that illuminates nearby surfaces around you with your selected Aura Color.",
-Callback = function(v)
-clearAura()
-if not v then return end
-local root = getRoot()
-if not root then return end
-pcall(function()
-local light = Instance.new("PointLight")
-light.Name = "BoostHubAura"
-light.Color = auraColor
-light.Range = 14
-light.Brightness = 2
-light.Shadows = true
-light.Parent = root
-auraLight = light
-end)
-end
-})
-​FunTab:Colorpicker({
-Title = "Aura Color",
-Desc = "Updates the light tint emitted by Neon Aura in real time.",
-Default = auraColor,
-Callback = function(color)
-if typeof(color) == "Color3" then
-auraColor = color
-if auraLight and auraLight.Parent then
-pcall(function() auraLight.Color = color end)
-end
-end
-end
-})
-​FunTab:Button({
-Title = "Explosion Effect",
-Desc = "Spawns a harmless client-side visual Explosion burst at your character's current position with zero blast pressure or joint damage.",
+​SpawnerSection:Button({
+Title = "Spawn As NPC",
+Desc = "Clones selected player or NPC without scripts into bot folder near you.",
 Callback = function()
-local root = getRoot()
-if not root then return end
+local template = FindTemplateModel(State.SelectedTemplateName) or GetCharacter()
+local myRoot = GetRootPart()
+if not template or not myRoot then
+return
+end
+local bot = CloneRigWithoutScripts(template, myRoot.CFrame * CFrame.new(4, 0, 0), false)
+if bot then
+bot.Name = "Bot_" .. template.Name
+bot.Parent = BotFolder
+local hum = bot:FindFirstChildOfClass("Humanoid")
+if hum then
+hum.WalkSpeed = State.BotSpeed
+end
+table.insert(SpawnedBots, bot)
+Notify("Bots", "Spawned bot '" .. bot.Name .. "'.", 3)
+end
+end,
+})
+​SpawnerSection:Dropdown({
+Title = "Bot Tasks",
+Values = { "Follow You", "Orbit Players", "Roam" },
+Default = "Follow You",
+Callback = function(val)
+State.BotTask = val
+end,
+})
+​SpawnerSection:Toggle({
+Title = "Run Bot Task",
+Desc = "Runs the selected task on spawned bots at Bot Speed.",
+Default = false,
+Callback = function(val)
+State.BotTaskActive = val
+end,
+})
+​SpawnerSection:Toggle({
+Title = "Become NPC",
+Desc = "Clones selected target into a non-colliding morph rig mirroring your movement.",
+Default = false,
+Callback = function(val)
+SetBecomeNPC(val)
+end,
+})
+end
+​--====================================================================
+-- 6. FUN TAB
+--====================================================================
+local ActiveFootEmitters = {}
+local ActiveTrail = nil
+local ActiveAuraLight = nil
+local MusicSound = Instance.new("Sound")
+MusicSound.Name = "WindUI_MusicPlayer"
+MusicSound.Looped = true
+MusicSound.Volume = State.MusicVolume
+MusicSound.Parent = SoundService
+TrackInstance(MusicSound)
+​local function ClearFootParticles()
+for _, em in ipairs(ActiveFootEmitters) do
+if em and em.Parent then
+em:Destroy()
+end
+end
+table.clear(ActiveFootEmitters)
+end
+​local function ApplyFootParticles()
+ClearFootParticles()
+if not State.FootParticlesEnabled then
+return
+end
+local char = GetCharacter()
+if not char then
+return
+end
+​for _, part in ipairs(char:GetDescendants()) do
+if part:IsA("BasePart") then
+local lower = string.lower(part.Name)
+if string.find(lower, "foot", 1, true) or string.find(lower, "leg", 1, true) then
+local emitter
+if State.FootParticleType == "Fire" then
+emitter = Instance.new("Fire")
+elseif State.FootParticleType == "Smoke" then
+emitter = Instance.new("Smoke")
+elseif State.FootParticleType == "Hearts" then
+emitter = Instance.new("ParticleEmitter")
+emitter.Texture = "rbxassetid://258128463"
+emitter.Rate = 12
+emitter.Lifetime = NumberRange.new(0.8, 1.4)
+emitter.Speed = NumberRange.new(2, 5)
+else
+emitter = Instance.new("Sparkles")
+end
+emitter.Parent = part
+table.insert(ActiveFootEmitters, emitter)
+end
+end
+end
+end
+​local function ApplyMotionTrail(enabled)
+if ActiveTrail then
+ActiveTrail:Destroy()
+ActiveTrail = nil
+end
+if not enabled then
+return
+end
+local root = GetRootPart()
+if not root then
+return
+end
+​local a0 = Instance.new("Attachment")
+a0.Position = Vector3.new(0, 1, 0)
+a0.Parent = root
+​local a1 = Instance.new("Attachment")
+a1.Position = Vector3.new(0, -1, 0)
+a1.Parent = root
+​local trail = Instance.new("Trail")
+trail.Attachment0 = a0
+trail.Attachment1 = a1
+trail.Lifetime = 0.45
+trail.MinLength = 0.1
+trail.Parent = root
+ActiveTrail = trail
+end
+​local function ApplyNeonAura(enabled)
+if ActiveAuraLight then
+ActiveAuraLight:Destroy()
+ActiveAuraLight = nil
+end
+if not enabled then
+return
+end
+local root = GetRootPart()
+if not root then
+return
+end
+local light = Instance.new("PointLight")
+light.Name = "WindUI_NeonAura"
+light.Color = State.AuraColor
+light.Range = 14
+light.Brightness = 3
+light.Parent = root
+ActiveAuraLight = light
+end
+​local function TriggerEmote(emoteName)
+local char = GetCharacter()
+if not char then
+return
+end
+local animate = char:FindFirstChild("Animate")
+if animate then
+local fn = animate:FindFirstChild("PlayEmote")
+if fn and fn:IsA("BindableFunction") then
 pcall(function()
+fn:Invoke(emoteName)
+end)
+return
+end
+end
+local hum = GetHumanoid(char)
+if hum then
+pcall(function()
+hum:PlayEmote(emoteName)
+end)
+end
+end
+​do
+local EffectsSection = Tabs.Fun:Section({ Title = "Character Effects", Opened = true })
+​EffectsSection:Toggle({
+Title = "Rainbow Character",
+Desc = "Cycles BodyColors through HSV hues while enabled.",
+Default = false,
+Callback = function(val)
+State.RainbowCharacter = val
+end,
+})
+​EffectsSection:Dropdown({
+Title = "Foot Particles",
+Values = { "Sparkles", "Fire", "Smoke", "Hearts" },
+Default = "Sparkles",
+Callback = function(val)
+State.FootParticleType = val
+ApplyFootParticles()
+end,
+})
+​EffectsSection:Toggle({
+Title = "Enable Foot Particles",
+Desc = "Attaches selected foot particle effect to character feet/legs.",
+Default = false,
+Callback = function(val)
+State.FootParticlesEnabled = val
+ApplyFootParticles()
+end,
+})
+​EffectsSection:Toggle({
+Title = "Motion Trail",
+Desc = "Attaches a ribbon Trail behind your character.",
+Default = false,
+Callback = function(val)
+State.MotionTrailEnabled = val
+ApplyMotionTrail(val)
+end,
+})
+​EffectsSection:Toggle({
+Title = "Neon Aura",
+Desc = "Adds a colored PointLight aura around your character.",
+Default = false,
+Callback = function(val)
+State.NeonAuraEnabled = val
+ApplyNeonAura(val)
+end,
+})
+​EffectsSection:Colorpicker({
+Title = "Aura Color",
+Desc = "Customizes the Neon Aura color.",
+Default = Color3.fromRGB(130, 90, 255),
+Callback = function(col)
+State.AuraColor = col
+if ActiveAuraLight then
+ActiveAuraLight.Color = col
+end
+end,
+})
+​EffectsSection:Button({
+Title = "Explosion Effect",
+Desc = "Spawns a non-destructive visual Explosion at your character.",
+Callback = function()
+local root = GetRootPart()
+if root then
 local exp = Instance.new("Explosion")
 exp.Position = root.Position
-exp.BlastRadius = 10
+exp.BlastRadius = 0
 exp.BlastPressure = 0
-exp.DestroyJointRadiusPercent = 0
-exp.Visible = true
 exp.Parent = workspace
-end)
 end
+end,
 })
-​FunTab:Section({ Title = "Emotes" })
-​FunTab:Button({
-Title = "Emote: Dance",
-Desc = "Triggers the standard Roblox /e dance animation through your character's Animate script.",
+​local EmoteMusicSection = Tabs.Fun:Section({ Title = "Emotes & Music Player", Opened = false })
+​for _, emote in ipairs({ "Dance", "Wave", "Point", "Laugh" }) do
+EmoteMusicSection:Button({
+Title = "Emote: " .. emote,
+Desc = "Triggers " .. emote .. " emote via Animate PlayEmote when available.",
 Callback = function()
-playCharacterEmote("dance")
-end
+TriggerEmote(emote)
+end,
 })
-​FunTab:Button({
-Title = "Emote: Wave",
-Desc = "Triggers the standard Roblox /e wave animation through your character's Animate script.",
-Callback = function()
-playCharacterEmote("wave")
 end
+​EmoteMusicSection:Input({
+Title = "Sound ID",
+Desc = "Enter numeric asset ID or rbxassetid:// link.",
+Default = "",
+Placeholder = "e.g. 1837849285",
+Callback = function(text)
+local digits = string.match(text or "", "%d+")
+State.MusicId = digits and ("rbxassetid://" .. digits) or ""
+end,
 })
-​FunTab:Button({
-Title = "Emote: Point",
-Desc = "Triggers the standard Roblox /e point animation through your character's Animate script.",
-Callback = function()
-playCharacterEmote("point")
-end
-})
-​FunTab:Button({
-Title = "Emote: Laugh",
-Desc = "Triggers the standard Roblox /e laugh animation through your character's Animate script.",
-Callback = function()
-playCharacterEmote("laugh")
-end
-})
-​FunTab:Section({ Title = "Music Player" })
-​FunTab:Input({
-Title = "Roblox Audio ID",
-Desc = "Enter any numeric Roblox sound asset ID (for example: 1837879082) to loop locally in SoundService.",
-Value = "",
-Placeholder = "1837879082",
-Callback = function(v)
-musicIdInput = tostring(v or "")
-end
-})
-​FunTab:Slider({
+​EmoteMusicSection:Slider({
 Title = "Music Volume",
-Desc = "Adjusts the playback volume (0.0 to 2.0) of your active custom audio track.",
-Step = 0.05,
-Value = { Min = 0, Max = 2, Default = 0.5 },
-Callback = function(v)
-musicVolumeVal = tonumber(v) or musicVolumeVal
-if musicSound and musicSound.Parent then
-pcall(function() musicSound.Volume = musicVolumeVal end)
-end
-end
+Desc = "Adjusts SoundService music playback volume.",
+Min = 0,
+Max = 1,
+Default = 0.5,
+Callback = function(val)
+State.MusicVolume = val
+MusicSound.Volume = val
+end,
 })
-​FunTab:Button({
-Title = "Play Audio",
-Desc = "Stops any previous track and starts playing the entered Roblox Audio ID on loop locally.",
+​EmoteMusicSection:Button({
+Title = "Play Music",
+Desc = "Plays the configured looped audio asset.",
 Callback = function()
-local id = string.match(musicIdInput, "%d+")
-if not id then
-notify("Music", "Enter a numeric Roblox Audio ID first.", 3, "alert-triangle")
+if State.MusicId == "" then
+Notify("Music Player", "Please enter a valid Sound ID first.", 3)
 return
 end
-stopCustomMusic()
-pcall(function()
-local snd = Instance.new("Sound")
-snd.Name = "BoostHubMusic"
-snd.SoundId = "rbxassetid://" .. id
-snd.Volume = musicVolumeVal
-snd.Looped = true
-snd.Parent = SoundService
-snd:Play()
-musicSound = snd
-end)
-notify("Music", "Playing audio ID: " .. id, 3, "music")
-end
+MusicSound.SoundId = State.MusicId
+MusicSound.Volume = State.MusicVolume
+MusicSound:Play()
+Notify("Music Player", "Playing " .. State.MusicId, 2.5)
+end,
 })
-​FunTab:Button({
-Title = "Stop Audio",
-Desc = "Stops and destroys the active custom audio track from SoundService.",
+​EmoteMusicSection:Button({
+Title = "Stop Music",
+Desc = "Stops the currently playing audio.",
 Callback = function()
-stopCustomMusic()
-notify("Music", "Audio stopped.", 3, "square")
-end
+MusicSound:Stop()
+end,
 })
-​-- Animation Tab
-local animationPacks = {
-{ Name = "Zombie", Idle = 10921344533, Walk = 10921355261, Run = 616163682, Jump = 10921351278, Fall = 10921350320, Climb = 10921343576, Swim = 10921352344 },
-{ Name = "Toy", Idle = 10921301576, Walk = 10921312010, Run = 10921306285, Jump = 10921308158, Fall = 10921307241, Climb = 10921300839, Swim = 10921309319 },
-{ Name = "Robot", Idle = 10921248039, Walk = 10921255446, Run = 10921250460, Jump = 10921252123, Fall = 10921251156, Climb = 10921247141, Swim = 10921253142 },
-{ Name = "Ninja", Idle = 10921155160, Walk = 10921162768, Run = 10921157929, Jump = 10921160088, Fall = 10921159222, Climb = 10921154678, Swim = 10921161002 },
-{ Name = "Mage", Idle = 10921144709, Walk = 10921152678, Run = 10921148209, Jump = 10921149743, Fall = 10921148939, Climb = 10921143404, Swim = 10921150788 },
-{ Name = "Knight", Idle = 10921117521, Walk = 10921127095, Run = 10921121197, Jump = 10921123517, Fall = 10921122579, Climb = 10921116196, Swim = 10921125160 },
-{ Name = "Pirate", Idle = 750781874, Walk = 750785693, Run = 750783738, Jump = 750782230, Fall = 750780242, Climb = 750779899, Swim = 750784579 },
-{ Name = "Cartoony", Idle = 10921071918, Walk = 10921082452, Run = 10921076136, Jump = 10921078135, Fall = 10921077030, Climb = 10921070953, Swim = 10921079380 },
-{ Name = "Bubbly", Idle = 10921054344, Walk = 10980888364, Run = 10921057244, Jump = 10921062673, Fall = 10921061530, Climb = 10921053544, Swim = 10921063569 },
-{ Name = "Werewolf", Idle = 10921330408, Walk = 10921342074, Run = 10921336997, Jump = 1083218792, Fall = 10921337907, Climb = 10921329322, Swim = 10921340419 },
-{ Name = "Vampire", Idle = 10921315373, Walk = 10921326949, Run = 10921320299, Jump = 10921322186, Fall = 10921321317, Climb = 10921314188, Swim = 10921324408 },
-{ Name = "Astronaut", Idle = 10921034824, Walk = 10921046031, Run = 10921039308, Jump = 10921042494, Fall = 10921040576, Climb = 10921032124, Swim = 10921044000 },
-{ Name = "Elder", Idle = 10921101664, Walk = 10921111375, Run = 10921104374, Jump = 10921107367, Fall = 10921105765, Climb = 10921100400, Swim = 10921108971 },
-{ Name = "Rthro", Idle = 10921258489, Walk = 10921269718, Run = 10921261968, Jump = 10921263860, Fall = 10921262864, Climb = 10921257536, Swim = 10921264784 }
-}
-​local packSlots = {
-{ Folder = "idle", Key = "Idle" },
-{ Folder = "walk", Key = "Walk" },
-{ Folder = "run", Key = "Run" },
-{ Folder = "jump", Key = "Jump" },
-{ Folder = "fall", Key = "Fall" },
-{ Folder = "climb", Key = "Climb" },
-{ Folder = "swim", Key = "Swim" },
-{ Folder = "swimidle", Key = "Swim" }
-}
-​local currentAnimPack = nil
-local originalAnimIds = {}
-​local function getAnimKey(inst)
-return inst.Parent and (inst.Parent.Name .. "/" .. inst.Name) or inst.Name
 end
-​local function snapshotOriginalAnims()
-table.clear(originalAnimIds)
-local char = getChar()
+​--====================================================================
+-- 7. ANIMATION TAB
+--====================================================================
+local function CaptureOriginalAnimations(char)
 local animate = char and char:FindFirstChild("Animate")
-if not animate then return end
+if not animate then
+return
+end
+local saved = {}
 for _, child in ipairs(animate:GetDescendants()) do
 if child:IsA("Animation") then
-originalAnimIds[getAnimKey(child)] = child.AnimationId
+saved[child] = child.AnimationId
 end
 end
+State.OriginalAnimations = saved
 end
-​local function restartAnimateScript()
-local char = getChar()
+​local function ApplyAnimationPack(packName, char)
+char = char or GetCharacter()
+local pack = HubConfig.AnimationPacks[packName]
 local animate = char and char:FindFirstChild("Animate")
-if not animate then return end
-pcall(function() animate.Disabled = true end)
-task.wait(0.05)
-pcall(function() animate.Disabled = false end)
+if not pack or not animate then
+return
 end
-​local function applyPackIds(pack)
-local char = getChar()
-local animate = char and char:FindFirstChild("Animate")
-if not animate then return false end
-if next(originalAnimIds) == nil then
-snapshotOriginalAnims()
+​local function setAnim(folderName, animName, id)
+if not id then
+return
 end
-local changed = 0
-for _, slot in ipairs(packSlots) do
-local id = pack[slot.Key]
-local holder = id and animate:FindFirstChild(slot.Folder)
-if holder then
-for _, anim in ipairs(holder:GetChildren()) do
-if anim:IsA("Animation") then
-pcall(function()
-anim.AnimationId = "rbxassetid://" .. tostring(id)
-end)
-changed += 1
+local folder = animate:FindFirstChild(folderName)
+if folder then
+if animName then
+local animObj = folder:FindFirstChild(animName)
+if animObj and animObj:IsA("Animation") then
+animObj.AnimationId = id
 end
-end
-end
-end
-return changed > 0
-end
-​local function resetOriginalAnims(quiet)
-currentAnimPack = nil
-local char = getChar()
-local animate = char and char:FindFirstChild("Animate")
-if animate then
-for _, child in ipairs(animate:GetDescendants()) do
-if child:IsA("Animation") then
-local orig = originalAnimIds[getAnimKey(child)]
-if orig then
-pcall(function() child.AnimationId = orig end)
-end
-end
-end
-restartAnimateScript()
-end
-if not quiet then
-notify("Animation", "Restored original character animations.", 3, "rotate-ccw")
-end
-end
-​AnimTab:Section({ Title = "Controls" })
-​AnimTab:Slider({
-Title = "Animation Speed",
-Desc = "Adjusts the playback speed multiplier (0.25x to 3.0x) of all currently playing animation tracks on your Humanoid.",
-Step = 0.05,
-Value = { Min = 0.25, Max = 3, Default = 1 },
-Callback = function(v)
-local speed = tonumber(v) or 1
-local hum = getHum()
-if not hum then return end
-local ok, tracks = pcall(function() return hum:GetPlayingAnimationTracks() end)
-if ok and type(tracks) == "table" then
-for _, track in ipairs(tracks) do
-pcall(function() track:AdjustSpeed(speed) end)
-end
-end
-end
-})
-​AnimTab:Button({
-Title = "Reset Original Animations",
-Desc = "Reverts your character's idle, walk, run, jump, fall, climb, and swim animations back to the defaults you joined with.",
-Callback = function()
-resetOriginalAnims(false)
-end
-})
-​AnimTab:Section({ Title = "R15 Animation Packs" })
-​for _, pack in ipairs(animationPacks) do
-AnimTab:Button({
-Title = pack.Name .. " Pack",
-Desc = ("Replaces your R15 idle, walk, run, jump, fall, climb, and swim animations with the official %s animation set and re-applies automatically on respawn."):format(pack.Name),
-Callback = function()
-if applyPackIds(pack) then
-currentAnimPack = pack
-restartAnimateScript()
-notify("Animation", pack.Name .. " animation pack applied!", 3, "play")
 else
-notify("Animation", "Animate script not found (requires R15 avatar).", 3, "alert-triangle")
+for _, child in ipairs(folder:GetChildren()) do
+if child:IsA("Animation") then
+child.AnimationId = id
 end
 end
+end
+end
+end
+​setAnim("idle", "Animation1", pack.idle1)
+setAnim("idle", "Animation2", pack.idle2)
+setAnim("walk", nil, pack.walk)
+setAnim("run", nil, pack.run)
+setAnim("jump", nil, pack.jump)
+setAnim("fall", nil, pack.fall)
+setAnim("climb", nil, pack.climb)
+setAnim("swim", nil, pack.swim)
+​animate.Disabled = true
+task.wait(0.05)
+animate.Disabled = false
+end
+​local function ResetToOriginalAnimations()
+local char = GetCharacter()
+local animate = char and char:FindFirstChild("Animate")
+if State.OriginalAnimations and animate then
+for animObj, id in pairs(State.OriginalAnimations) do
+if animObj and animObj.Parent then
+animObj.AnimationId = id
+end
+end
+animate.Disabled = true
+task.wait(0.05)
+animate.Disabled = false
+Notify("Animation", "Restored original character animations.", 3)
+end
+end
+​do
+local AnimSection = Tabs.Animation:Section({ Title = "Animation Packs & Speed", Opened = true })
+​local packNames = {}
+for name in pairs(HubConfig.AnimationPacks) do
+table.insert(packNames, name)
+end
+table.sort(packNames)
+​AnimSection:Dropdown({
+Title = "Animation Packs",
+Values = packNames,
+Default = State.SelectedAnimPack,
+Callback = function(val)
+State.SelectedAnimPack = val
+ApplyAnimationPack(val, GetCharacter())
+end,
+})
+​AnimSection:Button({
+Title = "Apply Selected Pack Now",
+Desc = "Applies the chosen animation pack immediately.",
+Callback = function()
+ApplyAnimationPack(State.SelectedAnimPack, GetCharacter())
+Notify("Animation", "Applied '" .. State.SelectedAnimPack .. "' pack.", 2.5)
+end,
+})
+​AnimSection:Button({
+Title = "Reset to Original Animation",
+Desc = "Restores original animation IDs and restarts Animate script.",
+Callback = function()
+ResetToOriginalAnimations()
+end,
+})
+​AnimSection:Slider({
+Title = "Animation Speed",
+Desc = "Playback speed across active Humanoid animation tracks.",
+Min = 0.1,
+Max = 4,
+Default = 1,
+Callback = function(val)
+State.AnimSpeed = val
+local hum = GetHumanoid()
+if hum then
+for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+track:AdjustSpeed(val)
+end
+end
+end,
 })
 end
-​-- Reapply active character/animation states on respawn
-setConn("char_added_sync", LocalPlayer.CharacterAdded, function()
-task.wait(0.8)
-if anchorOn then
-local root = getRoot()
-if root then pcall(function() root.Anchored = true end) end
+​--====================================================================
+-- 8. SETTINGS TAB
+--====================================================================
+local function UnloadHub()
+if State.Unloaded then
+return
 end
-if flyOn then
-startFly()
+State.Unloaded = true
+​-- Stop active toggles & restore defaults
+State.FlyEnabled = false
+StopFly()
+State.SpinEnabled = false
+StopSpin()
+State.FreecamEnabled = false
+SetFreecam(false)
+State.BecomeNPC = false
+CleanupMorphRig()
+State.PlayerESP = false
+State.NPCESP = false
+UpdateESP()
+ApplyAntiLag(false)
+ApplyNoFog(false)
+ApplyFullbright(false)
+ApplyShaders(false)
+ApplyXRay(false)
+ApplyRemoveSkybox(false)
+SetCharacterGhost(false)
+SetCharacterAnchored(false)
+ClearFootParticles()
+ApplyMotionTrail(false)
+ApplyNeonAura(false)
+MusicSound:Stop()
+​for _, conn in ipairs(State.Connections) do
+pcall(function()
+conn:Disconnect()
+end)
 end
-if currentAnimPack then
-applyPackIds(currentAnimPack)
-restartAnimateScript()
+table.clear(State.Connections)
+​for _, inst in ipairs(State.Instances) do
+pcall(function()
+if inst and inst.Parent then
+inst:Destroy()
 end
 end)
-​-- Settings Tab
-SettingsTab:Section({ Title = "Interface" })
-​SettingsTab:Slider({
-Title = "UI Scale",
-Desc = "Scales the entire Universal Boost Hub window between 0.6x and 1.5x so it fits comfortably on both mobile screens and large monitors.",
-Step = 0.05,
-Value = { Min = 0.6, Max = 1.5, Default = 1 },
-Callback = function(v)
-local n = tonumber(v)
-if n then
-pcall(function() Window:SetUIScale(n) end)
 end
+table.clear(State.Instances)
+​pcall(function()
+if Window and Window.Destroy then
+Window:Destroy()
 end
-})
-​SettingsTab:Keybind({
-Title = "Toggle Menu Key",
-Desc = "Sets the keyboard shortcut used to show or hide the Universal Boost Hub window (defaults to RightShift).",
-Value = "RightShift",
-Callback = function(key)
-local keyName = typeof(key) == "EnumItem" and key.Name or tostring(key)
-local enumKey = Enum.KeyCode[keyName]
-if enumKey then
-pcall(function() Window:SetToggleKey(enumKey) end)
+end)
 end
-end
-})
-​SettingsTab:Dropdown({
-Title = "Window Theme",
-Desc = "Switches the WindUI interface color theme between Dark, Light, Rose, or Plant.",
-Values = { "Dark", "Light", "Rose", "Plant" },
-Value = "Dark",
-Multi = false,
-AllowNone = false,
-Callback = function(v)
-local themeName = type(v) == "table" and v[1] or tostring(v or "Dark")
-pcall(function() WindUI:SetTheme(themeName) end)
-end
-})
-​SettingsTab:Section({ Title = "Discord" })
-​SettingsTab:Button({
+​do
+local CommunitySection = Tabs.Settings:Section({ Title = "Community & UI", Opened = true })
+​CommunitySection:Button({
 Title = "Join Discord Server",
-Desc = "Sends a local Discord RPC invite request when supported by your executor and copies the Discord server invite link to your clipboard.",
+Desc = "Attempts local Discord RPC invite and copies invite link to clipboard.",
 Callback = function()
-local link = "https://discord.gg/fdNcwysDg"
-local req = (syn and syn.request) or (http and http.request) or http_request or request
-if type(req) == "function" then
+local copied = CopyToClipboard(HubConfig.DiscordInvite)
+local rpcSent = false
+local reqFn = (syn and syn.request) or http_request or request
+if reqFn then
 pcall(function()
-req({
+reqFn({
 Url = "http://127.0.0.1:6463/rpc?v=1",
 Method = "POST",
 Headers = {
 ["Content-Type"] = "application/json",
-["Origin"] = "https://discord.com"
+["Origin"] = "https://discord.com",
 },
 Body = HttpService:JSONEncode({
 cmd = "INVITE_BROWSER",
-args = { code = "fdNcwysDg" },
-nonce = HttpService:GenerateGUID(false)
+args = { code = string.match(HubConfig.DiscordInvite, "([^/]+)$") or "" },
+nonce = HttpService:GenerateGUID(false),
+}),
 })
-})
+rpcSent = true
 end)
 end
-if type(setclipboard) == "function" then
-pcall(function() setclipboard(link) end)
+if copied or rpcSent then
+Notify("Discord", "Copied invite link" .. (rpcSent and " & sent RPC request." or "."), 3.5)
+else
+Notify("Discord", "Invite: " .. HubConfig.DiscordInvite, 4)
 end
-notify("Discord", "Invite sent & copied: " .. link, 4, "link")
-end
+end,
 })
-​SettingsTab:Section({ Title = "Cleanup" })
-​SettingsTab:Button({
-Title = "Unload Hub",
-Desc = "Disconnects all active loops, removes ESP highlights, clears spawned bots and effects, restores lighting/movement, and destroys the UI window.",
+​CommunitySection:Slider({
+Title = "UI Scale",
+Desc = "Adjusts scale of the WindUI window.",
+Min = 0.6,
+Max = 1.4,
+Default = 1,
+Callback = function(val)
+ApplyUIScale(val)
+end,
+})
+​CommunitySection:Dropdown({
+Title = "Toggle Key",
+Values = { "RightShift", "LeftAlt", "Insert", "F4", "F8" },
+Default = "RightShift",
+Callback = function(val)
+local key = Enum.KeyCode[val]
+if key then
+State.ToggleKey = key
+end
+end,
+})
+​CommunitySection:Dropdown({
+Title = "Theme",
+Values = { "Dark", "Light" },
+Default = "Dark",
+Callback = function(val)
+State.Theme = val
+pcall(function()
+if WindUI and WindUI.SetTheme then
+WindUI:SetTheme(val)
+elseif Window and Window.SetTheme then
+Window:SetTheme(val)
+end
+end)
+end,
+})
+​CommunitySection:Button({
+Title = "Test Notification",
+Desc = "Displays a sample notification.",
 Callback = function()
-walkSpeedOn = false
-jumpPowerOn = false
-hipHeightOn = false
-sprintOn = false
-flyOn = false
-fullbrightOn = false
-noFogOn = false
-stopFly()
-stopFreecam()
-unmorph()
-playerESP.stop()
-npcESP.stop()
-clearFootParticles()
-clearMotionTrail()
-clearAura()
-stopCustomMusic()
-resetOriginalAnims(true)
-for name in pairs(conns) do
-clearConn(name)
+Notify("Test Notification", "WindUI notifications are active and working!", 3)
+end,
+})
+​local SystemSection = Tabs.Settings:Section({ Title = "System", Opened = true })
+​SystemSection:Button({
+Title = "Restore Defaults",
+Desc = "Resets character movement, lighting, and visual defaults.",
+Callback = function()
+workspace.Gravity = 196.2
+Lighting.ClockTime = 14
+if Camera then
+Camera.FieldOfView = 70
+end
+LocalPlayer.CameraMaxZoomDistance = 128
+ApplyAntiLag(false)
+ApplyNoFog(false)
+ApplyFullbright(false)
+ApplyShaders(false)
+ApplyXRay(false)
+ApplyRemoveSkybox(false)
+local hum = GetHumanoid()
+if hum then
+hum.WalkSpeed = 16
+hum.JumpPower = 50
+hum.UseJumpPower = false
+end
+Notify("Defaults", "Restored default character and world settings.", 3)
+end,
+})
+​SystemSection:Button({
+Title = "Unload Hub",
+Desc = "Stops features, cleans up instances/connections, and destroys UI.",
+Callback = function()
+UnloadHub()
+end,
+})
+end
+​--====================================================================
+-- RUNTIME LOOPS & EVENT HOOKS
+--====================================================================
+TrackConnection(UserInputService.JumpRequest:Connect(function()
+if State.Unloaded or not State.InfiniteJump then
+return
+end
+local hum = GetHumanoid()
+if hum then
+hum:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+end))
+​TrackConnection(Mouse.Button1Down:Connect(function()
+if State.Unloaded or not State.ClickTeleportEnabled then
+return
+end
+if State.ClickTeleportRequireCtrl and not UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+return
+end
+if Mouse.Hit then
+SmoothMoveToPosition(Mouse.Hit.Position + Vector3.new(0, 3, 0))
+end
+end))
+​TrackConnection(LocalPlayer.Idled:Connect(function()
+if State.Unloaded or not State.AntiAFK then
+return
 end
 pcall(function()
-for k, v in pairs(savedLighting) do
-Lighting[k] = v
+VirtualUser:CaptureController()
+VirtualUser:ClickButton2(Vector2.zero)
+end)
+end))
+​TrackConnection(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+if State.Unloaded or gameProcessed then
+return
+end
+if input.KeyCode == State.ToggleKey then
+pcall(function()
+if Window and Window.Toggle then
+Window:Toggle()
 end
 end)
-if skyBackup then
-pcall(function() skyBackup.Parent = Lighting end)
-skyBackup = nil
 end
-for obj, orig in pairs(xrayBackup) do
-if obj and obj.Parent then
-pcall(function() obj.LocalTransparencyModifier = orig end)
+if State.FreecamEnabled and Camera then
+if input.UserInputType == Enum.UserInputType.MouseButton2 then
+UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
 end
 end
-table.clear(xrayBackup)
-for _, eff in ipairs(shaderEffects) do
-pcall(function() eff:Destroy() end)
+end))
+​TrackConnection(UserInputService.InputChanged:Connect(function(input)
+if State.Unloaded or not State.FreecamEnabled or not Camera then
+return
 end
-table.clear(shaderEffects)
-pcall(function() espHolder:Destroy() end)
-pcall(function() botFolder:Destroy() end)
-pcall(function() workspace.Gravity = defaultGravity end)
-pcall(function() Window:Destroy() end)
+if input.UserInputType == Enum.UserInputType.MouseMovement then
+local sensitivity = 0.004
+FreecamYaw = FreecamYaw - input.Delta.X * sensitivity
+FreecamPitch = math.clamp(FreecamPitch - input.Delta.Y * sensitivity, math.rad(-85), math.rad(85))
 end
-})
-​pcall(function()
-MainTab:Select()
-end)
-​notify("Universal Boost Hub", "Loaded! Use the search bar at the top or press RightShift to toggle.", 5, "rocket")
+end))
+​TrackConnection(RunService.Stepped:Connect(function()
+if State.Unloaded then
+return
+end
+local char = GetCharacter()
+local hum = GetHumanoid(char)
+local root = GetRootPart(char)
+​-- Noclip
+if State.Noclip and char then
+for _, part in ipairs(char:GetDescendants()) do
+if part:IsA("BasePart") then
+part.CanCollide = false
+end
+end
+end
+​-- Anti Fling
+if State.AntiFling then
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= LocalPlayer and plr.Character then
+for _, part in ipairs(plr.Character:GetDescendants()) do
+if part:IsA("BasePart") then
+part.CanCollide = false
+end
+end
+end
+end
+if root and not State.FlyEnabled then
+local vel = root.AssemblyLinearVelocity
+if vel.Magnitude > 140 then
+root.AssemblyLinearVelocity = Vector3.zero
+root.AssemblyAngularVelocity = Vector3.zero
+end
+end
+end
+end))
+​local hueCounter = 0
+local espTimer = 0
+local roamTimer = 0
+local currentRoamPos = nil
+​TrackConnection(RunService.RenderStepped:Connect(function(dt)
+if State.Unloaded then
+return
+end
+local char = GetCharacter()
+local hum = GetHumanoid(char)
+local root = GetRootPart(char)
+​-- Speed & Jump enforcement
+if hum then
+if State.SprintEnabled and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+hum.WalkSpeed = State.SprintSpeed
+elseif State.WalkSpeedEnabled then
+hum.WalkSpeed = State.WalkSpeedValue
+end
+​if State.JumpPowerEnabled then
+hum.UseJumpPower = true
+hum.JumpPower = State.JumpPowerValue
+end
+​if State.HipHeightEnabled and hum.RigType == Enum.HumanoidRigType.R15 then
+hum.HipHeight = State.HipHeightValue
+end
+​if State.GodMode or State.HealthRegen then
+if State.GodMode and hum.MaxHealth < 1e6 then
+hum.MaxHealth = 1e6
+end
+if hum.Health > 0 and hum.Health < hum.MaxHealth then
+hum.Health = hum.MaxHealth
+end
+end
+​if State.AnimSpeed ~= 1 then
+for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+track:AdjustSpeed(State.AnimSpeed)
+end
+end
+end
+​-- Anti Void & Safe Ground Tracking
+if root and hum then
+if hum.FloorMaterial ~= Enum.Material.Air then
+State.LastSafeCFrame = root.CFrame
+end
+if State.AntiVoid and root.Position.Y < -60 then
+local safeCF = State.LastSafeCFrame or CFrame.new(GetSpawnPosition())
+root.AssemblyLinearVelocity = Vector3.zero
+root.CFrame = safeCF + Vector3.new(0, 4, 0)
+end
+end
+​-- Fly movement
+if State.FlyEnabled and root and FlyBodyVelocity and FlyBodyGyro and Camera then
+local moveDir = Vector3.zero
+local camCF = Camera.CFrame
+if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+moveDir += camCF.LookVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+moveDir -= camCF.LookVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+moveDir += camCF.RightVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+moveDir -= camCF.RightVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+moveDir += Vector3.new(0, 1, 0)
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+moveDir -= Vector3.new(0, 1, 0)
+end
+​if moveDir.Magnitude > 0 then
+moveDir = moveDir.Unit
+end
+FlyBodyVelocity.Velocity = moveDir * State.FlySpeed
+FlyBodyGyro.CFrame = CFrame.lookAt(root.Position, root.Position + camCF.LookVector)
+end
+​-- Follow Selected Player
+if State.FollowSelectedPlayer and root then
+local target = FindPlayerByPartialName(State.SelectedPlayerName)
+local targetRoot = target and GetRootPart(target.Character)
+if targetRoot then
+local desired = targetRoot.Position - (targetRoot.CFrame.LookVector * 5) + Vector3.new(0, 2, 0)
+root.CFrame = root.CFrame:Lerp(CFrame.lookAt(desired, targetRoot.Position), math.clamp(dt * 12, 0, 1))
+end
+end
+​-- Freecam
+if State.FreecamEnabled and Camera then
+if not FreecamCFrame then
+FreecamCFrame = Camera.CFrame
+end
+local rotCF = CFrame.fromEulerAnglesYXZ(FreecamPitch, FreecamYaw, 0)
+local dir = Vector3.zero
+if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+dir += rotCF.LookVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+dir -= rotCF.LookVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+dir += rotCF.RightVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+dir -= rotCF.RightVector
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+dir += Vector3.new(0, 1, 0)
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+dir -= Vector3.new(0, 1, 0)
+end
+if dir.Magnitude > 0 then
+dir = dir.Unit
+end
+local boost = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and 2.2 or 1
+FreecamCFrame = CFrame.new(FreecamCFrame.Position + dir * State.FreecamSpeed * boost * dt) * rotCF
+Camera.CFrame = FreecamCFrame
+end
+​-- Control NPC
+if State.ControlNPC and hum then
+local npc = FindNPCByName(State.SelectedNPCName)
+local npcHum = npc and npc:FindFirstChildOfClass("Humanoid")
+local npcRoot = npc and npc:FindFirstChild("HumanoidRootPart")
+if npcHum and npcRoot and Camera then
+npcHum.WalkSpeed = State.BotSpeed
+local camCF = Camera.CFrame
+local moveDir = Vector3.zero
+if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+moveDir += Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+moveDir -= Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+moveDir += Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
+end
+if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+moveDir -= Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
+end
+npcHum:Move(moveDir, false)
+if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+npcHum.Jump = true
+end
+end
+end
+​-- Bot Tasks
+if State.BotTaskActive and root then
+roamTimer += dt
+if not currentRoamPos or roamTimer > 4 then
+roamTimer = 0
+currentRoamPos = root.Position + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
+end
+​for i = #SpawnedBots, 1, -1 do
+local bot = SpawnedBots[i]
+if not bot or not bot.Parent then
+table.remove(SpawnedBots, i)
+else
+local bHum = bot:FindFirstChildOfClass("Humanoid")
+local bRoot = bot:FindFirstChild("HumanoidRootPart")
+if bHum and bRoot then
+bHum.WalkSpeed = State.BotSpeed
+if State.BotTask == "Follow You" then
+bHum:MoveTo(root.Position + Vector3.new(math.cos(i) * 4, 0, math.sin(i) * 4))
+elseif State.BotTask == "Orbit Players" then
+local angle = os.clock() * 1.5 + i
+bHum:MoveTo(root.Position + Vector3.new(math.cos(angle) * 10, 0, math.sin(angle) * 10))
+else
+bHum:MoveTo(currentRoamPos + Vector3.new(i * 2, 0, 0))
+end
+end
+end
+end
+end
+​-- Become NPC Mirroring
+if State.BecomeNPC and MorphRig and root and hum then
+local mRoot = MorphRig:FindFirstChild("HumanoidRootPart")
+local mHum = MorphRig:FindFirstChildOfClass("Humanoid")
+if mRoot then
+mRoot.CFrame = root.CFrame
+end
+if mHum then
+mHum.Jump = hum.Jump
+end
+end
+​-- Rainbow Character
+if State.RainbowCharacter and char then
+hueCounter = (hueCounter + dt * 0.25) % 1
+local bodyColors = char:FindFirstChildOfClass("BodyColors")
+if bodyColors then
+local col = Color3.fromHSV(hueCounter, 0.85, 1)
+bodyColors.HeadColor3 = col
+bodyColors.TorsoColor3 = col
+bodyColors.LeftArmColor3 = col
+bodyColors.RightArmColor3 = col
+bodyColors.LeftLegColor3 = col
+bodyColors.RightLegColor3 = col
+end
+end
+​-- Periodic ESP update
+espTimer += dt
+if espTimer >= 0.15 then
+espTimer = 0
+if State.PlayerESP or State.NPCESP or State.HideOtherPlayers then
+UpdateESP()
+end
+end
+end))
+​-- Character Added Hook
+TrackConnection(LocalPlayer.CharacterAdded:Connect(function(char)
+if State.Unloaded then
+return
+end
+CaptureOriginalAnimations(char)
+task.wait(0.25)
+​if State.Ghost then
+SetCharacterGhost(true)
+end
+if State.Anchored then
+SetCharacterAnchored(true)
+end
+if State.FlyEnabled then
+StartFly()
+end
+if State.SpinEnabled then
+StartSpin()
+end
+if State.FootParticlesEnabled then
+ApplyFootParticles()
+end
+if State.MotionTrailEnabled then
+ApplyMotionTrail(true)
+end
+if State.NeonAuraEnabled then
+ApplyNeonAura(true)
+end
+if State.SelectedAnimPack then
+ApplyAnimationPack(State.SelectedAnimPack, char)
+end
+if State.BecomeNPC then
+SetBecomeNPC(true)
+end
+end))
+​if GetCharacter() then
+CaptureOriginalAnimations(GetCharacter())
+end
+​Notify(HubConfig.Title, "Loaded all tabs and features successfully.", 3.5)
