@@ -1,6 +1,4 @@
-local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
-if not WindUI then return end
-​local Players = game:GetService("Players")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TeleportService = game:GetService("TeleportService")
@@ -9,6 +7,50 @@ local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local SoundService = game:GetService("SoundService")
 ​local LocalPlayer = Players.LocalPlayer
+​local function safeGet(url)
+local ok, res = pcall(function()
+return game:HttpGet(url, true)
+end)
+if ok and type(res) == "string" and #res > 0 then
+return res
+end
+local req = (syn and syn.request) or (http and http.request) or http_request or request
+if type(req) == "function" then
+local okReq, r = pcall(function()
+return req({ Url = url, Method = "GET" })
+end)
+if okReq and type(r) == "table" and type(r.Body) == "string" and #r.Body > 0 then
+return r.Body
+end
+end
+return nil
+end
+​local function loadWindUI()
+local urls = {
+"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+}
+for _, url in ipairs(urls) do
+local src = safeGet(url)
+if src then
+local fn, compileErr = loadstring(src)
+if type(fn) == "function" then
+local ok, ui = pcall(fn)
+if ok and type(ui) == "table" and type(ui.CreateWindow) == "function" then
+return ui
+end
+else
+warn("[Universal Boost Hub] Compile error: " .. tostring(compileErr))
+end
+end
+end
+return nil
+end
+​local WindUI = loadWindUI()
+if not WindUI then
+warn("[Universal Boost Hub] Failed to load WindUI.")
+return
+end
 ​local function getChar()
 return LocalPlayer and LocalPlayer.Character
 end
@@ -20,11 +62,11 @@ end
 local char = getChar()
 return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char.PrimaryPart)
 end
-​local function isTextBoxFocused()
-local ok, focused = pcall(function()
-return UserInputService:GetFocusedTextBox() ~= nil
+​local function isTyping()
+local ok, tb = pcall(function()
+return UserInputService:GetFocusedTextBox()
 end)
-return ok and focused
+return ok and tb ~= nil
 end
 ​local function notify(title, content, duration, icon)
 pcall(function()
@@ -36,51 +78,32 @@ Icon = icon or "rocket"
 })
 end)
 end
-​local function httpGetSafe(url)
-local ok, res = pcall(function()
-return game:HttpGet(url)
-end)
-if ok and type(res) == "string" and res ~= "" then
-return res
-end
-local req = (syn and syn.request) or (http and http.request) or http_request or request
-if type(req) == "function" then
-local okReq, r = pcall(function()
-return req({ Url = url, Method = "GET" })
-end)
-if okReq and type(r) == "table" and type(r.Body) == "string" and r.Body ~= "" then
-return r.Body
-end
-end
-return nil
-end
-​local function loadScriptUrl(name, url)
+​local function runExternal(name, url)
 task.spawn(function()
-local code = httpGetSafe(url)
-if not code then
-notify("Loader", "Failed to fetch " .. name, 4, "alert-triangle")
+local src = safeGet(url)
+if not src then
+notify("Loader", "Could not download " .. name, 4, "alert-triangle")
 return
 end
-local okLoad, fn = pcall(loadstring, code)
-if not okLoad or type(fn) ~= "function" then
-notify("Loader", "Failed to compile " .. name, 4, "alert-triangle")
+local fn, err = loadstring(src)
+if type(fn) ~= "function" then
+notify("Loader", "Could not load " .. name .. ": " .. tostring(err), 4, "alert-triangle")
 return
 end
-local okRun, err = pcall(fn)
-if not okRun then
-notify("Loader", name .. " error: " .. tostring(err), 4, "alert-triangle")
+local ok, runErr = pcall(fn)
+if not ok then
+notify("Loader", name .. " error: " .. tostring(runErr), 4, "alert-triangle")
 end
 end)
 end
 ​local conns = {}
-local cleanups = {}
-​local function setConn(name, signal, fn)
+local function setConn(name, signal, callback)
 if conns[name] then
 pcall(function() conns[name]:Disconnect() end)
 conns[name] = nil
 end
 if signal and type(signal.Connect) == "function" then
-local ok, c = pcall(function() return signal:Connect(fn) end)
+local ok, c = pcall(function() return signal:Connect(callback) end)
 if ok and c then
 conns[name] = c
 end
@@ -91,19 +114,14 @@ if conns[name] then
 pcall(function() conns[name]:Disconnect() end)
 conns[name] = nil
 end
-if cleanups[name] then
-local fn = cleanups[name]
-cleanups[name] = nil
-pcall(fn)
-end
 end
 ​local Window = WindUI:CreateWindow({
 Title = "Universal Boost Hub",
 Icon = "rocket",
-Author = "v 1.1.0 | made by xeavz",
+Author = "by Boost Hub",
 Folder = "BoostHub",
-Size = UDim2.fromOffset(580, 460),
-MinSize = Vector2.new(540, 380),
+Size = UDim2.fromOffset(620, 480),
+MinSize = Vector2.new(520, 360),
 MaxSize = Vector2.new(900, 640),
 TabWidth = 160,
 Theme = "Dark",
@@ -117,8 +135,8 @@ Enabled = true,
 Anonymous = false,
 Callback = function()
 local display = LocalPlayer and LocalPlayer.DisplayName or "Player"
-local user = LocalPlayer and LocalPlayer.Name or "Unknown"
-notify("Profile", ("Logged in as %s (@%s)"):format(display, user), 4, "user")
+local name = LocalPlayer and LocalPlayer.Name or "Unknown"
+notify("Profile", display .. " (@" .. name .. ")", 4, "user")
 end
 }
 })
@@ -138,7 +156,7 @@ local BotsTab = Window:Tab({ Title = "Bots", Icon = "bot" })
 local FunTab = Window:Tab({ Title = "Fun", Icon = "sparkles" })
 local AnimTab = Window:Tab({ Title = "Animation", Icon = "play" })
 local SettingsTab = Window:Tab({ Title = "Settings", Icon = "settings" })
-​-- Shared movement & state variables
+​-- Shared movement & teleport state
 local walkSpeedVal = 50
 local walkSpeedOn = false
 local jumpPowerVal = 100
@@ -158,18 +176,18 @@ local savedWaypoints = {}
 local defaultGravity = workspace.Gravity
 local ghostOn = false
 local anchorOn = false
-​local function getSpawnPosition()
-local spawnLoc = workspace:FindFirstChildOfClass("SpawnLocation") or workspace:FindFirstChild("SpawnLocation", true)
-if spawnLoc and spawnLoc:IsA("BasePart") then
-return spawnLoc.Position + Vector3.new(0, 4, 0)
+​local function getSpawnPos()
+local sp = workspace:FindFirstChildOfClass("SpawnLocation") or workspace:FindFirstChild("SpawnLocation", true)
+if sp and sp:IsA("BasePart") then
+return sp.Position + Vector3.new(0, 4, 0)
 end
 return Vector3.new(0, 10, 0)
 end
-​local function tweenToPosition(pos)
+​local function tweenTo(pos)
 local char = getChar()
 local root = getRoot()
 if not (char and root) then
-notify("Teleport", "Character is not loaded yet.", 3, "alert-triangle")
+notify("Teleport", "Character not found.", 3, "alert-triangle")
 return
 end
 local startCF = root.CFrame
@@ -182,12 +200,9 @@ while elapsed < duration do
 local dt = RunService.RenderStepped:Wait()
 elapsed += dt
 local alpha = math.clamp(elapsed / duration, 0, 1)
-local curChar = getChar()
-if not (curChar and getRoot()) then
-return
-end
+if not (getChar() and getRoot()) then return end
 pcall(function()
-curChar:PivotTo(startCF:Lerp(goalCF, alpha))
+getChar():PivotTo(startCF:Lerp(goalCF, alpha))
 end)
 end
 end)
@@ -198,42 +213,42 @@ MainTab:Section({ Title = "Scripts" })
 Title = "Infinite Yield",
 Desc = "Fetches and executes the Infinite Yield command script in a background thread so you can run admin utilities, movement tools, and player commands without blocking the UI.",
 Callback = function()
-loadScriptUrl("Infinite Yield", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
+runExternal("Infinite Yield", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
 end
 })
 ​MainTab:Button({
 Title = "Dex Explorer",
 Desc = "Downloads and launches Dex Explorer so you can browse workspace instances, inspect properties, examine scripts, and explore the game hierarchy live.",
 Callback = function()
-loadScriptUrl("Dex Explorer", "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
+runExternal("Dex Explorer", "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
 end
 })
 ​MainTab:Button({
 Title = "SimpleSpy",
 Desc = "Loads SimpleSpy to monitor outgoing RemoteEvent and RemoteFunction calls in real time and copy generated call snippets for debugging or testing.",
 Callback = function()
-loadScriptUrl("SimpleSpy", "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua")
+runExternal("SimpleSpy", "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua")
 end
 })
 ​MainTab:Button({
 Title = "CMD-X",
 Desc = "Fetches and runs the CMD-X admin command script asynchronously, giving you access to an additional command bar, utility actions, and game controls.",
 Callback = function()
-loadScriptUrl("CMD-X", "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source")
+runExternal("CMD-X", "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source")
 end
 })
 ​MainTab:Button({
 Title = "Fates Admin",
 Desc = "Loads Fates Admin in a separate thread so you can use its command interface, quality-of-life shortcuts, and built-in tools alongside the hub.",
 Callback = function()
-loadScriptUrl("Fates Admin", "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua")
+runExternal("Fates Admin", "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua")
 end
 })
 ​MainTab:Button({
 Title = "Nameless Admin",
 Desc = "Fetches and executes Nameless Admin from its repository to provide extra commands, client utilities, and interactive features in your current session.",
 Callback = function()
-loadScriptUrl("Nameless Admin", "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source")
+runExternal("Nameless Admin", "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source")
 end
 })
 ​MainTab:Section({ Title = "Server" })
@@ -257,7 +272,7 @@ Callback = function()
 notify("Server Hop", "Finding smallest server...", 3, "refresh-cw")
 task.spawn(function()
 local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)
-local body = httpGetSafe(url)
+local body = safeGet(url)
 if not body then
 notify("Server Hop", "Could not fetch servers.", 4, "alert-triangle")
 return
@@ -401,7 +416,7 @@ end
 ​setConn("stats_loop", RunService.Heartbeat, function()
 local hum = getHum()
 if not hum then return end
-local sprinting = sprintOn and not isTextBoxFocused() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+local sprinting = sprintOn and not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 if sprinting then
 pcall(function() hum.WalkSpeed = sprintSpeedVal end)
 elseif walkSpeedOn then
@@ -505,7 +520,7 @@ flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.new(0, 0, -1)
 flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.new(1, 0, 0)
 ​local md = hum.MoveDirection
 local dir = look * md:Dot(flatLook) + right * md:Dot(flatRight)
-if not isTextBoxFocused() then
+if not isTyping() then
 if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
 if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
 end
@@ -753,7 +768,7 @@ Callback = function()
 local plr = findPlayer(targetNameInput)
 local tRoot = plr and plr.Character and (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart)
 if tRoot then
-tweenToPosition(tRoot.Position + Vector3.new(0, 2, 0))
+tweenTo(tRoot.Position + Vector3.new(0, 2, 0))
 else
 notify("Tween", "Player not found.", 3, "alert-triangle")
 end
@@ -818,7 +833,7 @@ Value = false,
 Callback = function(v)
 if v then
 setConn("click_tp", UserInputService.InputBegan, function(input, gp)
-if gp or isTextBoxFocused() then return end
+if gp or isTyping() then return end
 if input.UserInputType == Enum.UserInputType.MouseButton1 and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 local root = getRoot()
 local ok, mouse = pcall(function() return LocalPlayer:GetMouse() end)
@@ -836,7 +851,7 @@ end
 Title = "Go to Spawn",
 Desc = "Smoothly moves your character back to the map's SpawnLocation (or world origin if no SpawnLocation exists).",
 Callback = function()
-tweenToPosition(getSpawnPosition())
+tweenTo(getSpawnPos())
 end
 })
 ​PlayerTab:Button({
@@ -845,7 +860,7 @@ Desc = "Moves your character 50 studs straight upward from your current position
 Callback = function()
 local root = getRoot()
 if root then
-tweenToPosition(root.Position + Vector3.new(0, 50, 0))
+tweenTo(root.Position + Vector3.new(0, 50, 0))
 end
 end
 })
@@ -864,7 +879,7 @@ Desc = "Parses the x, y, z values entered in Custom Coordinates and smoothly mov
 Callback = function()
 local x, y, z = string.match(tostring(customCoordInput or ""), "^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
 if x and y and z then
-tweenToPosition(Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
+tweenTo(Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
 else
 notify("Teleport", "Use format: x, y, z", 4, "alert-triangle")
 end
@@ -899,7 +914,7 @@ local name = tostring(waypointNameInput or "")
 if name == "" then name = "default" end
 local cf = savedWaypoints[name]
 if cf then
-tweenToPosition(cf.Position)
+tweenTo(cf.Position)
 else
 notify("Waypoints", "No saved waypoint named '" .. name .. "'.", 3, "alert-triangle")
 end
@@ -1392,13 +1407,13 @@ savedCamSubj = cam.CameraSubject
 local rot = cam.CFrame
 pcall(function() cam.CameraType = Enum.CameraType.Scriptable end)
 ​setConn("freecam_rot", UserInputService.InputChanged, function(input)
-if input.UserInputType == Enum.UserInputType.MouseMovement and not isTextBoxFocused() then
+if input.UserInputType == Enum.UserInputType.MouseMovement and not isTyping() then
 rot = rot * CFrame.Angles(0, -input.Delta.X * 0.0035, 0) * CFrame.Angles(-input.Delta.Y * 0.0035, 0, 0)
 end
 end)
 ​setConn("freecam_move", RunService.RenderStepped, function(dt)
 local dir = Vector3.zero
-if not isTextBoxFocused() then
+if not isTyping() then
 if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += rot.LookVector end
 if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= rot.LookVector end
 if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += rot.RightVector end
@@ -1406,7 +1421,7 @@ if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= rot.RightVector end
 if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
 if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
 end
-local boost = (not isTextBoxFocused() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)) and 3 or 1
+local boost = (not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)) and 3 or 1
 rot = rot + dir * freecamSpeedVal * boost * dt
 pcall(function() cam.CFrame = rot end)
 end)
@@ -1591,7 +1606,7 @@ end
 else
 pcall(function() hum:MoveTo(root.Position) end)
 end
-if not isTextBoxFocused() and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+if not isTyping() and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
 pcall(function() hum.Jump = true end)
 end
 end)
