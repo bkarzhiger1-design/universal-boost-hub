@@ -96,9 +96,9 @@ local function clearConn(name)
 end
 
 local Window = WindUI:CreateWindow({
-	Title = "Universal Boost Hub",
+	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "by Boost Hub",
+	Author = "v 1.0.0 | made by xeavz",
 	Folder = "BoostHub",
 	Size = UDim2.fromOffset(580, 460),
 	Theme = "Dark",
