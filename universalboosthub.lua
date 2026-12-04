@@ -17,6 +17,52 @@ local LocalPlayer = Players.LocalPlayer
 local connections = {}
 local running = true
 
+pcall(function()
+	if type(WindUI.AddTheme) == "function" then
+		WindUI:AddTheme({
+			Name = "Boost Dark",
+			Accent = Color3.fromHex("#FACC15"),
+			Background = Color3.fromHex("#101010"),
+			BackgroundTransparency = 0,
+			Outline = Color3.fromHex("#27272A"),
+			Text = Color3.fromHex("#FFFFFF"),
+			Placeholder = Color3.fromHex("#7A7A7A"),
+			Button = Color3.fromHex("#EAB308"),
+			Icon = Color3.fromHex("#FACC15"),
+			Hover = Color3.fromHex("#FDE047"),
+			WindowBackground = Color3.fromHex("#101010"),
+			WindowShadow = Color3.fromHex("#000000"),
+			DialogBackground = Color3.fromHex("#141416"),
+			DialogBackgroundTransparency = 0,
+			DialogTitle = Color3.fromHex("#FFFFFF"),
+			DialogContent = Color3.fromHex("#E4E4E7"),
+			DialogIcon = Color3.fromHex("#FACC15"),
+			WindowTopbarButtonIcon = Color3.fromHex("#A1A1AA"),
+			WindowTopbarTitle = Color3.fromHex("#FFFFFF"),
+			WindowTopbarAuthor = Color3.fromHex("#FACC15"),
+			WindowTopbarIcon = Color3.fromHex("#FACC15"),
+			TabBackground = Color3.fromHex("#18181B"),
+			TabTitle = Color3.fromHex("#FFFFFF"),
+			TabIcon = Color3.fromHex("#FACC15"),
+			ElementBackground = Color3.fromHex("#18181B"),
+			ElementTitle = Color3.fromHex("#FFFFFF"),
+			ElementDesc = Color3.fromHex("#A1A1AA"),
+			ElementIcon = Color3.fromHex("#FACC15"),
+			PopupBackground = Color3.fromHex("#141416"),
+			PopupBackgroundTransparency = 0,
+			PopupTitle = Color3.fromHex("#FFFFFF"),
+			PopupContent = Color3.fromHex("#E4E4E7"),
+			PopupIcon = Color3.fromHex("#FACC15"),
+			Toggle = Color3.fromHex("#EAB308"),
+			ToggleBar = Color3.fromHex("#FFFFFF"),
+			Checkbox = Color3.fromHex("#EAB308"),
+			CheckboxIcon = Color3.fromHex("#101010"),
+			Slider = Color3.fromHex("#EAB308"),
+			SliderThumb = Color3.fromHex("#FEF08A"),
+		})
+	end
+end)
+
 local function trackConnection(name, signal, callback)
 	if connections[name] then
 		pcall(function()
@@ -162,16 +208,16 @@ local function copyText(text, label)
 end
 
 local Window = WindUI:CreateWindow({
-	Title = "Boost Hub",
+	Title = "Universal Boost Hub",
 	Icon = "rocket",
-	Author = "v 1.3.0 | made by xeavz",
+	Author = "by Boost Hub",
 	Folder = "BoostHub",
-	Size = UDim2.fromOffset(580, 460),
+	Size = UDim2.fromOffset(620, 480),
 	MinSize = Vector2.new(540, 360),
 	MaxSize = Vector2.new(920, 680),
 	ToggleKey = Enum.KeyCode.RightShift,
 	Transparent = true,
-	Theme = "Dark",
+	Theme = "Boost Dark",
 	Resizable = true,
 	SideBarWidth = 190,
 	ScrollBarEnabled = true,
@@ -194,7 +240,7 @@ pcall(function()
 		Window:Tag({
 			Title = "Universal",
 			Icon = "rocket",
-			Color = Color3.fromRGB(0, 170, 255),
+			Color = Color3.fromHex("#FACC15"),
 			Radius = 6,
 		})
 	end
@@ -1071,7 +1117,7 @@ PlayerTab:Slider({
 
 PlayerTab:Toggle({
 	Title = "Click Teleport",
-	Desc = "When enabled, clicking in the world (or holding LeftControl + LeftClick) smoothly tweens your character near the cursor position.",
+	Desc = "When enabled, clicking in the world smoothly tweens your character near the cursor position.",
 	Value = false,
 	Callback = function(v)
 		clickTpOn = v and true or false
@@ -1910,6 +1956,7 @@ local selectedBotTask = "Follow Me"
 local botSpeedVal = 24
 local bots = {}
 local morphClone = nil
+local morphAnimConn = nil
 local origParts = {}
 local controllingNPC = false
 local viewingNPC = false
@@ -1955,7 +2002,7 @@ local function refreshTargetList()
 	return names
 end
 
-local function cloneRig(src, newName)
+local function cloneRig(src, newName, keepAnimate)
 	if not src then
 		return nil
 	end
@@ -1971,9 +2018,11 @@ local function cloneRig(src, newName)
 	clone.Name = tostring(newName or "BotRig")
 	for _, desc in ipairs(clone:GetDescendants()) do
 		if desc:IsA("Script") or desc:IsA("LocalScript") then
-			pcall(function()
-				desc:Destroy()
-			end)
+			if not (keepAnimate and desc.Name == "Animate") then
+				pcall(function()
+					desc:Destroy()
+				end)
+			end
 		elseif desc:IsA("BasePart") then
 			pcall(function()
 				desc.Anchored = false
@@ -1981,6 +2030,182 @@ local function cloneRig(src, newName)
 		end
 	end
 	return clone
+end
+
+local function copyAnimationsToCharacter(srcModel)
+	local myChar = getCharacter()
+	if not srcModel or not myChar then
+		return false
+	end
+
+	local srcAnim = srcModel:FindFirstChild("Animate")
+	local myAnim = myChar:FindFirstChild("Animate")
+	local copiedCount = 0
+
+	if srcAnim and myAnim then
+		for _, srcFolder in ipairs(srcAnim:GetChildren()) do
+			local myFolder = myAnim:FindFirstChild(srcFolder.Name)
+			if myFolder then
+				for _, srcClip in ipairs(srcFolder:GetChildren()) do
+					if srcClip:IsA("Animation") and srcClip.AnimationId ~= "" then
+						local myClip = myFolder:FindFirstChild(srcClip.Name) or myFolder:FindFirstChildOfClass("Animation")
+						if myClip and myClip:IsA("Animation") then
+							pcall(function()
+								myClip.AnimationId = srcClip.AnimationId
+							end)
+							copiedCount += 1
+						end
+					end
+				end
+			end
+		end
+		if copiedCount > 0 then
+			pcall(function()
+				myAnim.Disabled = true
+			end)
+			task.wait(0.05)
+			pcall(function()
+				myAnim.Disabled = false
+			end)
+		end
+	end
+
+	local srcHum = srcModel:FindFirstChildOfClass("Humanoid")
+	local myHum = getHumanoid()
+	if srcHum and myHum then
+		pcall(function()
+			local srcDesc = srcHum:GetAppliedDescription()
+			local myDesc = myHum:GetAppliedDescription()
+			if srcDesc and myDesc then
+				for _, prop in ipairs({
+					"IdleAnimation",
+					"WalkAnimation",
+					"RunAnimation",
+					"JumpAnimation",
+					"FallAnimation",
+					"ClimbAnimation",
+					"SwimAnimation",
+					"MoodAnimation",
+				}) do
+					local animId = srcDesc[prop]
+					if type(animId) == "number" and animId > 0 then
+						myDesc[prop] = animId
+						copiedCount += 1
+					end
+				end
+				myHum:ApplyDescription(myDesc)
+			end
+		end)
+	end
+
+	return copiedCount > 0
+end
+
+local function setupMorphAnimationMirror(srcModel, cloneModel)
+	if morphAnimConn then
+		pcall(function()
+			morphAnimConn:Disconnect()
+		end)
+		morphAnimConn = nil
+	end
+
+	local cloneHum = cloneModel and cloneModel:FindFirstChildOfClass("Humanoid")
+	if not cloneHum then
+		return
+	end
+
+	local cloneAnimator = cloneHum:FindFirstChildOfClass("Animator")
+	if not cloneAnimator then
+		cloneAnimator = Instance.new("Animator")
+		cloneAnimator.Parent = cloneHum
+	end
+
+	local playingMirrors = {}
+
+	local function getSourceAnimator()
+		if srcModel and srcModel.Parent then
+			local sHum = srcModel:FindFirstChildOfClass("Humanoid")
+			local sAnim = sHum and sHum:FindFirstChildOfClass("Animator")
+			if sAnim then
+				return sAnim
+			end
+		end
+		local myHum = getHumanoid()
+		return myHum and myHum:FindFirstChildOfClass("Animator")
+	end
+
+	morphAnimConn = RunService.Heartbeat:Connect(function()
+		if not morphClone or morphClone ~= cloneModel or not cloneModel.Parent then
+			for _, tr in pairs(playingMirrors) do
+				pcall(function()
+					tr:Stop(0)
+				end)
+			end
+			table.clear(playingMirrors)
+			if morphAnimConn then
+				pcall(function()
+					morphAnimConn:Disconnect()
+				end)
+				morphAnimConn = nil
+			end
+			return
+		end
+
+		local activeAnimator = getSourceAnimator()
+		if not activeAnimator then
+			return
+		end
+
+		local okTracks, tracks = pcall(function()
+			return activeAnimator:GetPlayingAnimationTracks()
+		end)
+		if not okTracks or type(tracks) ~= "table" then
+			return
+		end
+
+		local seen = {}
+		for _, srcTrack in ipairs(tracks) do
+			local animObj = srcTrack.Animation
+			local animId = animObj and animObj.AnimationId
+			if animId and animId ~= "" then
+				seen[animId] = true
+				local mirrorTrack = playingMirrors[animId]
+				if not mirrorTrack then
+					local okLoad, loaded = pcall(function()
+						local a = Instance.new("Animation")
+						a.AnimationId = animId
+						return cloneAnimator:LoadAnimation(a)
+					end)
+					if okLoad and loaded then
+						mirrorTrack = loaded
+						playingMirrors[animId] = mirrorTrack
+						pcall(function()
+							mirrorTrack.Looped = srcTrack.Looped
+							mirrorTrack.Priority = srcTrack.Priority
+							mirrorTrack:Play(0.1, srcTrack.WeightCurrent, srcTrack.Speed)
+						end)
+					end
+				else
+					pcall(function()
+						if not mirrorTrack.IsPlaying then
+							mirrorTrack:Play(0.1, srcTrack.WeightCurrent, srcTrack.Speed)
+						end
+						mirrorTrack:AdjustSpeed(srcTrack.Speed)
+						mirrorTrack:AdjustWeight(srcTrack.WeightCurrent)
+					end)
+				end
+			end
+		end
+
+		for animId, mirrorTrack in pairs(playingMirrors) do
+			if not seen[animId] then
+				pcall(function()
+					mirrorTrack:Stop(0.12)
+				end)
+				playingMirrors[animId] = nil
+			end
+		end
+	end)
 end
 
 local function setSelfVisible(visible)
@@ -2026,6 +2251,12 @@ end
 
 local function unmorph()
 	clearConnection("morph_loop")
+	if morphAnimConn then
+		pcall(function()
+			morphAnimConn:Disconnect()
+		end)
+		morphAnimConn = nil
+	end
 	if morphClone then
 		pcall(function()
 			morphClone:Destroy()
@@ -2045,6 +2276,7 @@ end
 local function stopControlNPC()
 	controllingNPC = false
 	clearConnection("control_npc_loop")
+	clearConnection("control_npc_jump")
 	if not viewingNPC then
 		local hum = getHumanoid()
 		local cam = getCamera()
@@ -2056,11 +2288,52 @@ local function stopControlNPC()
 	end
 end
 
+local function getMoveDirectionFromInput()
+	local cam = getCamera()
+	local myHum = getHumanoid()
+	local moveVec = Vector3.zero
+
+	if cam then
+		local look = cam.CFrame.LookVector
+		local right = cam.CFrame.RightVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		local flatRight = Vector3.new(right.X, 0, right.Z)
+		if flatLook.Magnitude > 0 then
+			flatLook = flatLook.Unit
+		end
+		if flatRight.Magnitude > 0 then
+			flatRight = flatRight.Unit
+		end
+
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			moveVec += flatLook
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			moveVec -= flatLook
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			moveVec += flatRight
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			moveVec -= flatRight
+		end
+	end
+
+	if moveVec.Magnitude == 0 and myHum and myHum.MoveDirection.Magnitude > 0.05 then
+		moveVec = myHum.MoveDirection
+	end
+
+	if moveVec.Magnitude > 1 then
+		moveVec = moveVec.Unit
+	end
+	return moveVec
+end
+
 BotsTab:Section({ Title = "Control & View" })
 
 local npcDropdown = BotsTab:Dropdown({
 	Title = "Select NPC",
-	Desc = "Chooses from detected live NPC models in the workspace (auto-refreshed every 10 seconds) for Control NPC and View NPC.",
+	Desc = "Chooses from detected live NPC models and spawned bots in the workspace (auto-refreshed every 10 seconds) for Control NPC and View NPC.",
 	Values = { "None" },
 	Value = "None",
 	Multi = false,
@@ -2073,42 +2346,72 @@ local npcDropdown = BotsTab:Dropdown({
 BotsTab:Toggle({
 	Title = "Control NPC",
 	Value = false,
-	Desc = "Points your camera at the selected NPC and steers its Humanoid using your movement direction and Space jump input until turned off.",
+	Desc = "Points your camera at the selected NPC or spawned bot and steers it directly with WASD/thumbstick and Space jump input until turned off.",
 	Callback = function(v)
 		if not v then
 			stopControlNPC()
 			return
 		end
 		local model = npcMap[selectedNPC]
+		if not model or not model.Parent then
+			refreshNPCList()
+			model = npcMap[selectedNPC]
+		end
 		local hum = model and model:FindFirstChildOfClass("Humanoid")
-		local root = model and (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart)
+		local root = model and (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart"))
 		local cam = getCamera()
 		if not model or not hum or not root or not root:IsA("BasePart") then
-			notify("Control NPC", "Select a valid NPC first.", 3, "alert-triangle")
+			notify("Control NPC", "Select a valid NPC or bot first.", 3, "alert-triangle")
 			return
 		end
+
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				pcall(function()
+					desc.Anchored = false
+				end)
+			end
+		end
+		pcall(function()
+			hum.PlatformStand = false
+			hum.Sit = false
+			hum.AutoRotate = true
+		end)
+
 		controllingNPC = true
 		if cam then
 			pcall(function()
 				cam.CameraSubject = hum
 			end)
 		end
+
+		trackConnection("control_npc_jump", UserInputService.JumpRequest, function()
+			if controllingNPC and hum and hum.Parent and hum.Health > 0 then
+				pcall(function()
+					hum.Jump = true
+					hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				end)
+			end
+		end)
+
 		trackConnection("control_npc_loop", RunService.RenderStepped, function()
-			if not controllingNPC or not model.Parent or hum.Health <= 0 then
+			if not controllingNPC or not model.Parent or not hum.Parent or hum.Health <= 0 or not root.Parent then
 				stopControlNPC()
 				return
 			end
-			local myHum = getHumanoid()
-			local dir = myHum and myHum.MoveDirection or Vector3.zero
+
+			local dir = getMoveDirectionFromInput()
 			pcall(function()
 				hum.WalkSpeed = math.max(botSpeedVal, 16)
+				hum:Move(dir, false)
 			end)
+
 			if dir.Magnitude > 0.05 then
 				pcall(function()
-					hum:MoveTo(root.Position + dir.Unit * 6)
+					hum:MoveTo(root.Position + dir * 8)
 					local flat = Vector3.new(dir.X, 0, dir.Z)
 					if flat.Magnitude > 0.01 then
-						root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
+						root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, root.Position + flat), 0.25)
 					end
 				end)
 			else
@@ -2116,6 +2419,7 @@ BotsTab:Toggle({
 					hum:MoveTo(root.Position)
 				end)
 			end
+
 			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
 				pcall(function()
 					hum.Jump = true
@@ -2173,14 +2477,14 @@ local targetDropdown = BotsTab:Dropdown({
 
 BotsTab:Button({
 	Title = "Spawn As NPC",
-	Desc = "Clones the selected player or NPC character without scripts into BoostHubBots near you using the current Bot Speed so you can assign tasks.",
+	Desc = "Clones the selected player or NPC character without scripts into BoostHubBots near you using the current Bot Speed so you can assign tasks or control it.",
 	Callback = function()
 		local src = targetMap[selectedTarget]
 		if not src then
 			notify("Spawn As NPC", "Select a player or NPC first.", 3, "alert-triangle")
 			return
 		end
-		local clone = cloneRig(src, src.Name .. "_Bot")
+		local clone = cloneRig(src, src.Name .. "_Bot", false)
 		if not clone then
 			notify("Spawn As NPC", "Failed to spawn bot.", 3, "alert-triangle")
 			return
@@ -2257,7 +2561,7 @@ BotsTab:Button({
 BotsTab:Toggle({
 	Title = "Become NPC",
 	Value = false,
-	Desc = "Hides your own character parts locally while cloning the selected target into a non-colliding morph rig that follows your CFrame, speed, and jumps until turned off.",
+	Desc = "Hides your own character parts locally, copies the selected player or NPC's animations onto your rig, and clones them into a morph rig that mirrors your movement, jumps, and animations.",
 	Callback = function(v)
 		if not v then
 			unmorph()
@@ -2270,8 +2574,10 @@ BotsTab:Toggle({
 			return
 		end
 		unmorph()
+		copyAnimationsToCharacter(src)
+
 		local plrName = LocalPlayer and LocalPlayer.Name or "Player"
-		local clone = cloneRig(src, plrName .. "_Morph")
+		local clone = cloneRig(src, plrName .. "_Morph", false)
 		if not clone then
 			notify("Become NPC", "Failed to morph.", 3, "alert-triangle")
 			return
@@ -2289,6 +2595,7 @@ BotsTab:Toggle({
 		end)
 		morphClone = clone
 		setSelfVisible(false)
+		setupMorphAnimationMirror(src, clone)
 
 		local fRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
 		local fHum = clone:FindFirstChildOfClass("Humanoid")
@@ -2318,6 +2625,23 @@ BotsTab:Toggle({
 	end,
 })
 
+BotsTab:Button({
+	Title = "Copy Target Animations Only",
+	Desc = "Copies the idle, walk, run, jump, fall, climb, and swim animations from the selected player or NPC directly onto your own character without morphing.",
+	Callback = function()
+		local src = targetMap[selectedTarget]
+		if not src then
+			notify("Copy Animations", "Select a player or NPC first.", 3, "alert-triangle")
+			return
+		end
+		if copyAnimationsToCharacter(src) then
+			notify("Copy Animations", "Copied animations from " .. src.Name .. "!", 3, "play")
+		else
+			notify("Copy Animations", "No custom animations found on " .. src.Name .. ".", 3, "info")
+		end
+	end,
+})
+
 BotsTab:Slider({
 	Title = "Bot Speed",
 	Desc = "Sets the movement speed between 8 and 200 used for spawned bots and applied during NPC control.",
@@ -2338,42 +2662,45 @@ trackConnection("bots_loop", RunService.Heartbeat, function(dt)
 		if not b.model or not b.model.Parent or not b.hum or not b.root or not b.root:IsA("BasePart") or b.hum.Health <= 0 then
 			table.remove(bots, i)
 		else
-			pcall(function()
-				b.hum.WalkSpeed = botSpeedVal
-			end)
-			if b.task == "Follow Me" and myRoot then
-				local off = Vector3.new(math.cos(b.angle) * 5, 0, math.sin(b.angle) * 5)
+			local isBeingControlled = controllingNPC and npcMap[selectedNPC] == b.model
+			if not isBeingControlled then
 				pcall(function()
-					b.hum:MoveTo(myRoot.Position + off)
+					b.hum.WalkSpeed = botSpeedVal
 				end)
-			elseif b.task == "Orbit Others" then
-				local center = nil
-				for _, plr in ipairs(Players:GetPlayers()) do
-					if plr ~= LocalPlayer and plr.Character then
-						local pRoot = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart
-						if pRoot and pRoot:IsA("BasePart") then
-							center = pRoot.Position
-							break
+				if b.task == "Follow Me" and myRoot then
+					local off = Vector3.new(math.cos(b.angle) * 5, 0, math.sin(b.angle) * 5)
+					pcall(function()
+						b.hum:MoveTo(myRoot.Position + off)
+					end)
+				elseif b.task == "Orbit Others" then
+					local center = nil
+					for _, plr in ipairs(Players:GetPlayers()) do
+						if plr ~= LocalPlayer and plr.Character then
+							local pRoot = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character.PrimaryPart
+							if pRoot and pRoot:IsA("BasePart") then
+								center = pRoot.Position
+								break
+							end
 						end
 					end
-				end
-				if not center and myRoot then
-					center = myRoot.Position
-				end
-				if center then
-					b.angle += dt * 1.5
-					local pos = center + Vector3.new(math.cos(b.angle) * 8, 0, math.sin(b.angle) * 8)
+					if not center and myRoot then
+						center = myRoot.Position
+					end
+					if center then
+						b.angle += dt * 1.5
+						local pos = center + Vector3.new(math.cos(b.angle) * 8, 0, math.sin(b.angle) * 8)
+						pcall(function()
+							b.hum:MoveTo(pos)
+						end)
+					end
+				elseif b.task == "Just Travel" then
+					if (b.root.Position - b.dest).Magnitude < 6 then
+						b.dest = b.root.Position + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
+					end
 					pcall(function()
-						b.hum:MoveTo(pos)
+						b.hum:MoveTo(b.dest)
 					end)
 				end
-			elseif b.task == "Just Travel" then
-				if (b.root.Position - b.dest).Magnitude < 6 then
-					b.dest = b.root.Position + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
-				end
-				pcall(function()
-					b.hum:MoveTo(b.dest)
-				end)
 			end
 		end
 	end
@@ -2436,7 +2763,7 @@ local selectedParticlePreset = "None"
 local trailEnabled = false
 local trailInstances = {}
 local auraEnabled = false
-local auraColorVal = Color3.fromRGB(0, 170, 255)
+local auraColorVal = Color3.fromHex("#FACC15")
 local auraLight = nil
 local activeSound = nil
 local musicVolumeVal = 0.5
@@ -2702,7 +3029,7 @@ FunTab:Toggle({
 FunTab:Colorpicker({
 	Title = "Aura Color",
 	Desc = "Sets the color used by Neon Aura and Motion Trail.",
-	Default = Color3.fromRGB(0, 170, 255),
+	Default = Color3.fromHex("#FACC15"),
 	Callback = function(color)
 		if typeof(color) == "Color3" then
 			auraColorVal = color
@@ -3055,14 +3382,18 @@ SettingsTab:Keybind({
 
 SettingsTab:Dropdown({
 	Title = "Theme",
-	Desc = "Switches the WindUI theme between Dark and Light modes.",
-	Values = { "Dark", "Light" },
-	Value = "Dark",
+	Desc = "Switches the WindUI theme between Boost Dark, Dark, and Light modes.",
+	Values = { "Boost Dark", "Dark", "Light" },
+	Value = "Boost Dark",
 	Multi = false,
 	AllowNone = false,
 	Callback = function(v)
-		local themeName = type(v) == "table" and tostring(v[1] or "Dark") or tostring(v or "Dark")
-		if type(WindUI.SetTheme) == "function" then
+		local themeName = type(v) == "table" and tostring(v[1] or "Boost Dark") or tostring(v or "Boost Dark")
+		if Window and type(Window.SetTheme) == "function" then
+			pcall(function()
+				Window:SetTheme(themeName)
+			end)
+		elseif type(WindUI.SetTheme) == "function" then
 			pcall(function()
 				WindUI:SetTheme(themeName)
 			end)
