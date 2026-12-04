@@ -208,11 +208,11 @@ local function copyText(text, label)
 end
 
 local Window = WindUI:CreateWindow({
-	Title = "Boost Hub",
+	Title = "Universal Boost Hub",
 	Icon = "rocket",
-	Author = "v2.0.0 | made by xeavz",
+	Author = "by Boost Hub",
 	Folder = "BoostHub",
-	Size = UDim2.fromOffset(580, 460),
+	Size = UDim2.fromOffset(620, 480),
 	MinSize = Vector2.new(540, 360),
 	MaxSize = Vector2.new(920, 680),
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -1957,7 +1957,10 @@ local botSpeedVal = 24
 local bots = {}
 local morphClone = nil
 local morphAnimConn = nil
+local morphPhysicsConn = nil
 local origParts = {}
+local savedMorphAnimate = nil
+local savedMorphDesc = nil
 local controllingNPC = false
 local viewingNPC = false
 
@@ -2032,19 +2035,118 @@ local function cloneRig(src, newName, keepAnimate)
 	return clone
 end
 
+local function snapshotOwnAnimations()
+	local myChar = getCharacter()
+	local myHum = getHumanoid()
+	if myChar and not savedMorphAnimate then
+		local existingAnimate = myChar:FindFirstChild("Animate")
+		if existingAnimate then
+			pcall(function()
+				existingAnimate.Archivable = true
+				savedMorphAnimate = existingAnimate:Clone()
+				existingAnimate.Archivable = false
+			end)
+		end
+	end
+	if myHum and not savedMorphDesc then
+		pcall(function()
+			savedMorphDesc = myHum:GetAppliedDescription()
+		end)
+	end
+end
+
+local function restoreOwnAnimations()
+	local myChar = getCharacter()
+	local myHum = getHumanoid()
+
+	if myChar then
+		local currentAnimate = myChar:FindFirstChild("Animate")
+		if savedMorphAnimate then
+			if currentAnimate then
+				pcall(function()
+					currentAnimate:Destroy()
+				end)
+			end
+			pcall(function()
+				savedMorphAnimate.Archivable = true
+				local restored = savedMorphAnimate:Clone()
+				restored.Name = "Animate"
+				restored.Disabled = false
+				restored.Parent = myChar
+			end)
+		elseif currentAnimate then
+			pcall(function()
+				currentAnimate.Disabled = false
+			end)
+		end
+	end
+
+	if myHum then
+		pcall(function()
+			if savedMorphDesc then
+				myHum:ApplyDescription(savedMorphDesc)
+			end
+			local animator = myHum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+					pcall(function()
+						tr:Stop(0.1)
+					end)
+				end
+			end
+			myHum.PlatformStand = false
+			myHum.Sit = false
+			myHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+
+	if savedMorphAnimate then
+		pcall(function()
+			savedMorphAnimate:Destroy()
+		end)
+		savedMorphAnimate = nil
+	end
+	savedMorphDesc = nil
+end
+
 local function copyAnimationsToCharacter(srcModel)
 	local myChar = getCharacter()
 	if not srcModel or not myChar then
 		return false
 	end
 
+	snapshotOwnAnimations()
+
 	local srcAnim = srcModel:FindFirstChild("Animate")
 	local myAnim = myChar:FindFirstChild("Animate")
 	local copiedCount = 0
 
+	if not myAnim and srcAnim then
+		pcall(function()
+			srcAnim.Archivable = true
+			local clonedAnim = srcAnim:Clone()
+			srcAnim.Archivable = false
+			clonedAnim.Name = "Animate"
+			clonedAnim.Disabled = false
+			clonedAnim.Parent = myChar
+			myAnim = clonedAnim
+			copiedCount += 1
+		end)
+	end
+
 	if srcAnim and myAnim then
 		for _, srcFolder in ipairs(srcAnim:GetChildren()) do
 			local myFolder = myAnim:FindFirstChild(srcFolder.Name)
+			if not myFolder and srcFolder:IsA("Folder") then
+				pcall(function()
+					srcFolder.Archivable = true
+					local fClone = srcFolder:Clone()
+					srcFolder.Archivable = false
+					fClone.Parent = myAnim
+					myFolder = fClone
+					copiedCount += 1
+				end)
+			end
 			if myFolder then
 				for _, srcClip in ipairs(srcFolder:GetChildren()) do
 					if srcClip:IsA("Animation") and srcClip.AnimationId ~= "" then
@@ -2054,19 +2156,18 @@ local function copyAnimationsToCharacter(srcModel)
 								myClip.AnimationId = srcClip.AnimationId
 							end)
 							copiedCount += 1
+						else
+							pcall(function()
+								local a = Instance.new("Animation")
+								a.Name = srcClip.Name
+								a.AnimationId = srcClip.AnimationId
+								a.Parent = myFolder
+								copiedCount += 1
+							end)
 						end
 					end
 				end
 			end
-		end
-		if copiedCount > 0 then
-			pcall(function()
-				myAnim.Disabled = true
-			end)
-			task.wait(0.05)
-			pcall(function()
-				myAnim.Disabled = false
-			end)
 		end
 	end
 
@@ -2095,6 +2196,16 @@ local function copyAnimationsToCharacter(srcModel)
 				end
 				myHum:ApplyDescription(myDesc)
 			end
+		end)
+	end
+
+	if myAnim then
+		pcall(function()
+			myAnim.Disabled = true
+		end)
+		task.wait(0.05)
+		pcall(function()
+			myAnim.Disabled = false
 		end)
 	end
 
@@ -2251,11 +2362,18 @@ end
 
 local function unmorph()
 	clearConnection("morph_loop")
+	clearConnection("morph_physics_loop")
 	if morphAnimConn then
 		pcall(function()
 			morphAnimConn:Disconnect()
 		end)
 		morphAnimConn = nil
+	end
+	if morphPhysicsConn then
+		pcall(function()
+			morphPhysicsConn:Disconnect()
+		end)
+		morphPhysicsConn = nil
 	end
 	if morphClone then
 		pcall(function()
@@ -2264,6 +2382,7 @@ local function unmorph()
 		morphClone = nil
 	end
 	setSelfVisible(true)
+	restoreOwnAnimations()
 	local hum = getHumanoid()
 	local cam = getCamera()
 	if hum and cam then
@@ -2582,13 +2701,25 @@ BotsTab:Toggle({
 			notify("Become NPC", "Failed to morph.", 3, "alert-triangle")
 			return
 		end
+		local fHum = clone:FindFirstChildOfClass("Humanoid")
+		local fRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
 		for _, desc in ipairs(clone:GetDescendants()) do
 			if desc:IsA("BasePart") then
 				pcall(function()
 					desc.CanCollide = false
-					desc.Anchored = false
+					desc.Massless = true
+					desc.Anchored = (desc == fRoot)
 				end)
 			end
+		end
+		if fHum then
+			pcall(function()
+				fHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+				fHum:SetStateEnabled(Enum.HumanoidStateType.Freefall, false)
+				fHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+				fHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+				fHum.EvaluateStateMachine = false
+			end)
 		end
 		pcall(function()
 			clone.Parent = botFolder
@@ -2597,27 +2728,35 @@ BotsTab:Toggle({
 		setSelfVisible(false)
 		setupMorphAnimationMirror(src, clone)
 
-		local fRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
-		local fHum = clone:FindFirstChildOfClass("Humanoid")
-		trackConnection("morph_loop", RunService.RenderStepped, function()
+		local function syncMorphTransform()
 			local r = getRoot()
-			if not r or not clone.Parent then
+			if not r or not r.Parent or not clone.Parent then
 				unmorph()
 				return
 			end
-			if fRoot and fRoot:IsA("BasePart") then
-				pcall(function()
+			pcall(function()
+				if r.AssemblyLinearVelocity.Magnitude > 140 or r.AssemblyAngularVelocity.Magnitude > 50 then
+					r.AssemblyLinearVelocity = Vector3.zero
+					r.AssemblyAngularVelocity = Vector3.zero
+				end
+				if fRoot and fRoot:IsA("BasePart") then
+					fRoot.Anchored = true
+					fRoot.AssemblyLinearVelocity = Vector3.zero
+					fRoot.AssemblyAngularVelocity = Vector3.zero
 					fRoot.CFrame = r.CFrame
-				end)
-			end
+				end
+			end)
+		end
+
+		syncMorphTransform()
+		morphPhysicsConn = RunService.Stepped:Connect(syncMorphTransform)
+		trackConnection("morph_loop", RunService.RenderStepped, function()
+			syncMorphTransform()
 			if fHum then
 				local h = getHumanoid()
 				if h then
 					pcall(function()
 						fHum.WalkSpeed = h.WalkSpeed
-						if h:GetState() == Enum.HumanoidStateType.Jumping then
-							fHum.Jump = true
-						end
 					end)
 				end
 			end
