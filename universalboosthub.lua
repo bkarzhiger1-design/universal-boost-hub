@@ -208,11 +208,11 @@ local function copyText(text, label)
 end
 
 local Window = WindUI:CreateWindow({
-	Title = "Universal Boost Hub",
+	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "by Boost Hub",
+	Author = "v2.0.0 | made by xeavz",
 	Folder = "BoostHub",
-	Size = UDim2.fromOffset(620, 480),
+	Size = UDim2.fromOffset(580, 460),
 	MinSize = Vector2.new(540, 360),
 	MaxSize = Vector2.new(920, 680),
 	ToggleKey = Enum.KeyCode.RightShift,
