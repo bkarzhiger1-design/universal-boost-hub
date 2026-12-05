@@ -208,12 +208,12 @@ local function copyText(text, label)
 end
 
 local Window = WindUI:CreateWindow({
-	Title = "Boost Hub",
+	Title = "Universal Boost Hub",
 	Icon = "rocket",
 	IconRadius = 8,
-	Author = "xeavz",
+	Author = "by Boost Hub",
 	Folder = "BoostHub",
-	Size = UDim2.fromOffset(580, 460),
+	Size = UDim2.fromOffset(640, 500),
 	MinSize = Vector2.new(540, 360),
 	MaxSize = Vector2.new(960, 700),
 	Radius = 16,
@@ -225,6 +225,9 @@ local Window = WindUI:CreateWindow({
 	SideBarWidth = 195,
 	ScrollBarEnabled = true,
 	HideSearchBar = false,
+	Topbar = {
+		Height = 44,
+		ButtonsType = "Default",
 	},
 	User = {
 		Enabled = true,
