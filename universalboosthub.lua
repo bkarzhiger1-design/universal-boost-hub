@@ -210,18 +210,25 @@ end
 local Window = WindUI:CreateWindow({
 	Title = "Universal Boost Hub",
 	Icon = "rocket",
+	IconRadius = 8,
 	Author = "by Boost Hub",
 	Folder = "BoostHub",
-	Size = UDim2.fromOffset(620, 480),
+	Size = UDim2.fromOffset(640, 500),
 	MinSize = Vector2.new(540, 360),
-	MaxSize = Vector2.new(920, 680),
+	MaxSize = Vector2.new(960, 700),
+	Radius = 16,
+	ElementsRadius = 12,
 	ToggleKey = Enum.KeyCode.RightShift,
 	Transparent = true,
 	Theme = "Boost Dark",
 	Resizable = true,
-	SideBarWidth = 190,
+	SideBarWidth = 195,
 	ScrollBarEnabled = true,
 	HideSearchBar = false,
+	Topbar = {
+		Height = 44,
+		ButtonsType = "Mac",
+	},
 	User = {
 		Enabled = true,
 		Anonymous = false,
@@ -245,6 +252,46 @@ pcall(function()
 		})
 	end
 end)
+
+local function addElementGroup(container, elements)
+	if not container or type(elements) ~= "table" or #elements == 0 then
+		return
+	end
+	if type(container.Group) == "function" then
+		local okGroup, grp = pcall(function()
+			return container:Group({})
+		end)
+		if okGroup and grp then
+			local builtAny = false
+			for _, spec in ipairs(elements) do
+				local fnName = spec.kind
+				if grp and type(grp[fnName]) == "function" then
+					local okEl = pcall(function()
+						grp[fnName](grp, spec.config)
+					end)
+					if okEl then
+						builtAny = true
+					end
+				end
+			end
+			if builtAny then
+				return
+			elseif type(grp.Destroy) == "function" then
+				pcall(function()
+					grp:Destroy()
+				end)
+			end
+		end
+	end
+	for _, spec in ipairs(elements) do
+		local fnName = spec.kind
+		if type(container[fnName]) == "function" then
+			pcall(function()
+				container[fnName](container, spec.config)
+			end)
+		end
+	end
+end
 
 local MainTab = Window:Tab({ Title = "Main", Icon = "layout-grid" })
 local PlayerTab = Window:Tab({ Title = "Player", Icon = "user" })
@@ -668,75 +715,91 @@ end)
 -- Player Tab
 PlayerTab:Section({ Title = "Movement" })
 
-PlayerTab:Slider({
-	Title = "WalkSpeed",
-	Desc = "Sets your target walking speed between 16 and 300 studs per second for Enable WalkSpeed and Sprint.",
-	Step = 1,
-	Value = { Min = 16, Max = 300, Default = 16 },
-	Callback = function(v)
-		walkSpeedVal = tonumber(v) or walkSpeedVal
-		if walkSpeedOn then
-			local hum = getHumanoid()
-			if hum then
-				pcall(function()
-					hum.WalkSpeed = walkSpeedVal
-				end)
-			end
-		end
-	end,
+addElementGroup(PlayerTab, {
+	{
+		kind = "Slider",
+		config = {
+			Title = "WalkSpeed",
+			Desc = "Sets target walking speed (16-300) for WalkSpeed and Sprint.",
+			Step = 1,
+			IsTextbox = true,
+			Value = { Min = 16, Max = 300, Default = 16 },
+			Callback = function(v)
+				walkSpeedVal = tonumber(v) or walkSpeedVal
+				if walkSpeedOn then
+					local hum = getHumanoid()
+					if hum then
+						pcall(function()
+							hum.WalkSpeed = walkSpeedVal
+						end)
+					end
+				end
+			end,
+		},
+	},
+	{
+		kind = "Toggle",
+		config = {
+			Title = "Enable WalkSpeed",
+			Desc = "Keeps chosen WalkSpeed active each Heartbeat; resets to 16 off.",
+			Value = false,
+			Callback = function(v)
+				walkSpeedOn = v and true or false
+				if not walkSpeedOn then
+					local hum = getHumanoid()
+					if hum then
+						pcall(function()
+							hum.WalkSpeed = sprintOn and sprintSpeedVal or 16
+						end)
+					end
+				end
+			end,
+		},
+	},
 })
 
-PlayerTab:Toggle({
-	Title = "Enable WalkSpeed",
-	Desc = "Continuously applies your chosen WalkSpeed to your character each Heartbeat, and restores 16 when toggled off.",
-	Value = false,
-	Callback = function(v)
-		walkSpeedOn = v and true or false
-		if not walkSpeedOn then
-			local hum = getHumanoid()
-			if hum then
-				pcall(function()
-					hum.WalkSpeed = sprintOn and sprintSpeedVal or 16
-				end)
-			end
-		end
-	end,
-})
-
-PlayerTab:Slider({
-	Title = "JumpPower",
-	Desc = "Sets your target jump power between 50 and 400 used whenever Enable JumpPower is active.",
-	Step = 1,
-	Value = { Min = 50, Max = 400, Default = 50 },
-	Callback = function(v)
-		jumpPowerVal = tonumber(v) or jumpPowerVal
-		if jumpPowerOn then
-			local hum = getHumanoid()
-			if hum then
-				pcall(function()
-					hum.UseJumpPower = true
-					hum.JumpPower = jumpPowerVal
-				end)
-			end
-		end
-	end,
-})
-
-PlayerTab:Toggle({
-	Title = "Enable JumpPower",
-	Desc = "Enables UseJumpPower and keeps your selected JumpPower applied each Heartbeat, resetting to 50 when turned off.",
-	Value = false,
-	Callback = function(v)
-		jumpPowerOn = v and true or false
-		if not jumpPowerOn then
-			local hum = getHumanoid()
-			if hum then
-				pcall(function()
-					hum.JumpPower = 50
-				end)
-			end
-		end
-	end,
+addElementGroup(PlayerTab, {
+	{
+		kind = "Slider",
+		config = {
+			Title = "JumpPower",
+			Desc = "Sets target jump power (50-400) when Enable JumpPower is on.",
+			Step = 1,
+			IsTextbox = true,
+			Value = { Min = 50, Max = 400, Default = 50 },
+			Callback = function(v)
+				jumpPowerVal = tonumber(v) or jumpPowerVal
+				if jumpPowerOn then
+					local hum = getHumanoid()
+					if hum then
+						pcall(function()
+							hum.UseJumpPower = true
+							hum.JumpPower = jumpPowerVal
+						end)
+					end
+				end
+			end,
+		},
+	},
+	{
+		kind = "Toggle",
+		config = {
+			Title = "Enable JumpPower",
+			Desc = "Applies JumpPower each Heartbeat; resets to 50 when toggled off.",
+			Value = false,
+			Callback = function(v)
+				jumpPowerOn = v and true or false
+				if not jumpPowerOn then
+					local hum = getHumanoid()
+					if hum then
+						pcall(function()
+							hum.JumpPower = 50
+						end)
+					end
+				end
+			end,
+		},
+	},
 })
 
 PlayerTab:Slider({
@@ -3156,36 +3219,43 @@ FunTab:Toggle({
 	end,
 })
 
-FunTab:Toggle({
-	Title = "Neon Aura",
-	Desc = "Adds a colored PointLight aura around your character that you can customize with Aura Color.",
-	Value = false,
-	Callback = function(v)
-		setNeonAura(v)
-	end,
-})
-
-FunTab:Colorpicker({
-	Title = "Aura Color",
-	Desc = "Sets the color used by Neon Aura and Motion Trail.",
-	Default = Color3.fromHex("#FACC15"),
-	Callback = function(color)
-		if typeof(color) == "Color3" then
-			auraColorVal = color
-			if auraLight then
-				pcall(function()
-					auraLight.Color = auraColorVal
-				end)
-			end
-			for _, inst in ipairs(trailInstances) do
-				if inst:IsA("Trail") then
-					pcall(function()
-						inst.Color = ColorSequence.new(auraColorVal)
-					end)
+addElementGroup(FunTab, {
+	{
+		kind = "Toggle",
+		config = {
+			Title = "Neon Aura",
+			Desc = "Adds a colored PointLight aura around your character.",
+			Value = false,
+			Callback = function(v)
+				setNeonAura(v)
+			end,
+		},
+	},
+	{
+		kind = "Colorpicker",
+		config = {
+			Title = "Aura Color",
+			Desc = "Sets color for Neon Aura and Motion Trail.",
+			Default = Color3.fromHex("#FACC15"),
+			Callback = function(color)
+				if typeof(color) == "Color3" then
+					auraColorVal = color
+					if auraLight then
+						pcall(function()
+							auraLight.Color = auraColorVal
+						end)
+					end
+					for _, inst in ipairs(trailInstances) do
+						if inst:IsA("Trail") then
+							pcall(function()
+								inst.Color = ColorSequence.new(auraColorVal)
+							end)
+						end
+					end
 				end
-			end
-		end
-	end,
+			end,
+		},
+	},
 })
 
 FunTab:Button({
